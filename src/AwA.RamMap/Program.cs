@@ -28,34 +28,17 @@ public sealed class RamMapApplication : Application
     {
         if (Lifetime is DesktopApplicationLifetime desktop)
         {
-            desktop.MainWindow = new Window(new WindowOptions
+            var window = new Window(new WindowOptions
             {
                 Title = "AwA-RamMap",
-                Size = new Size(800, 520)
+                Size = new Size(1120, 760)
             })
             {
-                Content = new MainView()
+                MinWidth = 960,
+                MinHeight = 540
             };
+            window.Content = new MainView(window.Close);
+            desktop.MainWindow = window;
         }
     }
-}
-
-internal sealed class MainView : Component
-{
-    protected override void OnMount() => ArcTheme.Attach(Root!);
-
-    protected override Node Build() => new Card
-    {
-        Class = "m-6",
-        Children = [
-            new CardHeader
-            {
-                Children = [
-                    new CardTitle { Children = ["内存概览"] },
-                    new CardDescription { Children = ["尚未接入 Windows 内存数据。"] }
-                ]
-            },
-            new CardContent { Children = [new Badge { Children = ["未采集"] }] }
-        ]
-    };
 }

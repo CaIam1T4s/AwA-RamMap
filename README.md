@@ -2,7 +2,9 @@
 
 面向 Windows x64 的轻量内存分析与管理工具，功能规划参考 [Microsoft Sysinternals RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap)。使用纯 C# 编写界面与应用逻辑，通过 .NET Native AOT 发布。
 
-当前只有可运行的 AwAUI + Arc 窗口。内存概览显示「未采集」，尚未实现内存统计、进程分析或清理操作。
+当前已实现七个可切换的分析页签：使用统计、进程、优先级摘要、物理页、物理范围、文件摘要和文件详细信息。表格中的 `—` 表示尚未采集，不代表零。刷新、快照读写和内存清理暂未启用。
+
+![使用统计页，尚未采集数据](docs/overview.png)
 
 ## 本地运行
 

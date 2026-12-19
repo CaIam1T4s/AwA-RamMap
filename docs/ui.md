@@ -12,12 +12,12 @@
 
 ## 窗口与控件
 
-[Program.cs](../src/AwA.RamMap/Program.cs) 是最小接入示例：
+[Program.cs](../src/AwA.RamMap/Program.cs) 负责应用启动，[MainView.cs](../src/AwA.RamMap/MainView.cs) 负责主窗口布局和交互：
 
 1. `Program.Main` 在 STA 线程启动 `AwAppBuilder`，使用 Windows 平台包自动注册的后端、软件渲染和默认文字引擎。
 2. `RamMapApplication.Initialize` 调用 `ArcControls.Register()` 和 `ArcTheme.Register()`，再由桌面生命周期创建主窗口。
 3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
-4. 用 `Build()` 返回组件树。当前包的 `Card`、`Badge` 等控件通过 `Children` 传入内容，例如 `new Badge { Children = ["未采集"] }`。不需要 XAML、Node.js 或外部 CSS 构建步骤。
+4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。`Pages` 定义各页名称、说明和表头；切换页签时更新当前页并调用 `Invalidate()`。使用统计页额外预留横向页面状态分布和纵向用途分布，不用模拟数据填充。
 
 新增内存视图时，将 Windows 数据采集与 `Build()` 分开，避免在 UI 线程枚举进程。表格及图表优先使用已引入的 Tables 和 Charts。引入反射、动态代码或新依赖后，应重新发布并运行原生程序，不能仅以 `dotnet run` 判断 AOT 兼容性。
 
