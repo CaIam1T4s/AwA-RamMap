@@ -67,7 +67,7 @@ internal sealed class MainView(Action close) : Component
             },
             new Div
             {
-                Style = "flex:1;min-height:0;overflow:auto;margin:8px 16px;background:white;border:1px solid #dce3ec;border-radius:8px;",
+                Style = "flex:1;min-height:0;overflow:auto;margin:8px 16px;background:white;border:1px solid #dce3ec;border-radius:3px;",
                 Children = [current == Pages[0] ? Overview() : Details()]
             },
             new Div
@@ -98,14 +98,14 @@ internal sealed class MainView(Action close) : Component
         Children = [
             new Div
             {
-                Style = "margin:0 0 8px 34px;background:#e9eef5;border-radius:4px;padding:6px 12px;color:#52647a;",
+                Style = "margin:0 0 8px 34px;background:#e9eef5;border-radius:3px;padding:6px 12px;color:#52647a;",
                 Children = ["页面状态分布   ·   暂无数据"]
             },
             new Div
             {
                 Style = "display:flex;gap:12px;",
                 Children = [
-                    new Div { Style = "width:22px;background:#e9eef5;border-radius:4px;", AriaLabel = "用途分布：暂无数据" },
+                    new Div { Style = "width:22px;background:#e9eef5;border-radius:3px;", AriaLabel = "用途分布：暂无数据" },
                     new Div { Style = "flex:1;min-width:0;", Children = [Details()] }
                 ]
             }

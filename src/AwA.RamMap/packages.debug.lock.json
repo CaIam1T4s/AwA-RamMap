@@ -36,6 +36,15 @@
           "AwAUI.Arc.Tables": "0.1.17"
         }
       },
+      "AwAUI.Arc.Themes.Corners": {
+        "type": "Direct",
+        "requested": "[0.1.17, )",
+        "resolved": "0.1.17",
+        "contentHash": "2sf6g3poN3JBgZsD3byi8sb3FR3aL3d08BLsu6TNEabCt9jKKU/65WaaXDb9wE+lHNX1RCjgPVScmdbdLlyTPg==",
+        "dependencies": {
+          "AwAUI.Arc.Core": "0.1.17"
+        }
+      },
       "AwAUI.Desktop.Windows": {
         "type": "Direct",
         "requested": "[0.2.26, )",

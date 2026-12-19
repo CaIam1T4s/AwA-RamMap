@@ -15,6 +15,7 @@
     <PackageReference Include="AwAUI" Version="0.2.26" />
     <PackageReference Include="AwAUI.Desktop.Windows" Version="0.2.26" />
     <PackageReference Include="AwAUI.Arc" Version="0.1.17" />
+    <PackageReference Include="AwAUI.Arc.Themes.Corners" Version="0.1.17" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
