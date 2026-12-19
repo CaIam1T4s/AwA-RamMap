@@ -51,12 +51,26 @@ internal sealed class MainView(Window window) : Component
 
     private WindowHitTestKind HitTest(Point point)
     {
+        // 无框窗口没有系统缩放边框，使用逻辑像素，避免在最大化时拦截按钮。
+        if (!window.IsMaximized && window.Resizable)
+        {
+            const int edge = 5;
+            var size = window.ClientSize;
+            bool left = point.X < edge, right = point.X >= size.Width - edge;
+            if (point.Y < edge)
+                return left ? WindowHitTestKind.ResizeNorthWest : right ? WindowHitTestKind.ResizeNorthEast : WindowHitTestKind.ResizeNorth;
+            if (point.Y >= size.Height - edge)
+                return left ? WindowHitTestKind.ResizeSouthWest : right ? WindowHitTestKind.ResizeSouthEast : WindowHitTestKind.ResizeSouth;
+            if (left) return WindowHitTestKind.ResizeWest;
+            if (right) return WindowHitTestKind.ResizeEast;
+        }
+
         // 仅标题和留白参与系统拖动，右侧主题及窗口按钮保留客户端点击。
         if (titleRegion.Current?.GetBoundingClientRect().Contains(point) == true &&
             themeButton.Current is { } button && point.X < button.GetBoundingClientRect().Left)
             return WindowHitTestKind.Caption;
 
-        return WindowHitTestKind.Default;
+        return WindowHitTestKind.Client;
     }
 
     private Node Caption() => new Div
@@ -84,7 +98,7 @@ internal sealed class MainView(Window window) : Component
 
     protected override Node Build() => new Div
     {
-        Class = "bg-background text-foreground",
+        Class = "bg-background text-foreground border border-border",
         Style = "display:flex;flex-direction:column;height:100%;font-size:14px;",
         Children = [
             Caption(),
@@ -127,13 +141,26 @@ internal sealed class MainView(Window window) : Component
             },
             new Div
             {
-                Style = "display:flex;align-items:center;gap:16px;padding:0 16px 12px;",
+                Class = "bg-surface border-t border-border",
+                Style = "display:flex;align-items:center;gap:8px;padding:6px 16px;",
                 Children = [
-                    new Button { Size = ControlSize.Small, Disabled = true, Children = ["刷新"] },
                     new Div { Class = "text-secondary", Style = "flex:1;", Children = [showAbout
                         ? "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10"
                         : $"{current.Description}   ·   尚未采集数据"] },
-                    new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, OnClick = _ => window.Close(), Children = ["关闭"] }
+                    new Button
+                    {
+                        Size = ControlSize.Small,
+                        Variant = ButtonVariant.Secondary,
+                        Disabled = true,
+                        Children = [new Svg(ArcIcons.RefreshCw) { Width = 14, Height = 14 }, "刷新"]
+                    },
+                    new Button
+                    {
+                        Size = ControlSize.Small,
+                        Variant = ButtonVariant.Secondary,
+                        OnClick = _ => window.Close(),
+                        Children = [new Svg(ArcIcons.X) { Width = 14, Height = 14 }, "关闭"]
+                    }
                 ]
             }
         ]

@@ -23,7 +23,7 @@
 
 ## 标题栏与主题
 
-窗口使用 `WindowDecorations.ExtendClientArea` 和紧凑的 Arc `TitleBar`。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
+窗口使用 `WindowDecorations.None` 关闭系统标题栏，仅显示紧凑的 Arc `TitleBar`。非最大化时保留 5 个逻辑像素的边缘缩放区。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
 
 应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。
 

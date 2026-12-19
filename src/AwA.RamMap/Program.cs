@@ -45,7 +45,7 @@ public sealed class RamMapApplication : Application
             var window = new Window(new WindowOptions
             {
                 Title = "AwA-RamMap",
-                Decorations = WindowDecorations.ExtendClientArea,
+                Decorations = WindowDecorations.None,
                 Size = new Size(1120, 796)
             })
             {
