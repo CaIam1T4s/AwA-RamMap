@@ -35,7 +35,7 @@ public sealed class RamMapApplication : Application
         ArcControls.Register();
         ArcTheme.Register();
         ArcTheme.Apply(theme => theme.Light().Compact().Accent("#2166b1")
-            .Corners(ArcCornerStyle.Scale(0.15)));
+            .HalfCorners());
     }
 
     public override void OnFrameworkInitializationCompleted()

@@ -9,7 +9,7 @@
 | [AwAUI](https://www.nuget.org/packages/AwAUI/0.2.26) | 0.2.26 | UI 树、布局、文本、软件渲染和基础控件 |
 | [AwAUI.Desktop.Windows](https://www.nuget.org/packages/AwAUI.Desktop.Windows/0.2.26) | 0.2.26 | 桌面生命周期、Windows 后端注册与 Win32 窗口 |
 | [AwAUI.DevTools](https://www.nuget.org/packages/AwAUI.DevTools/0.2.26) | 0.2.26 | 仅 Debug，按 F12 打开独立的元素检查窗口 |
-| [AwAUI.Arc.Themes.Corners](https://www.nuget.org/packages/AwAUI.Arc.Themes.Corners/0.1.17) | 0.1.17 | 全局缩小 Arc 圆角至原半径的 15%，自定义容器使用 3px，色标使用 2px |
+| [AwAUI.Arc.Themes.Corners](https://www.nuget.org/packages/AwAUI.Arc.Themes.Corners/0.1.17) | 0.1.17 | 全局使用官方 `HalfCorners()`（默认半径的 50%），自定义容器使用 6–8px，色标使用 2px |
 | [AwAUI.Arc](https://www.nuget.org/packages/AwAUI.Arc/0.1.17) | 0.1.17 | 聚合 Core、Primitives、Tables、Charts、Extras，C# 命名空间为 `AwA.Arc` |
 
 ## 窗口与控件
