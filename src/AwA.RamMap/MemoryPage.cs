@@ -8,9 +8,10 @@ internal sealed class MemoryPage(string name, params string[] headers)
 {
     public string Name { get; } = name;
     public bool Enabled => headers.Length > 0;
+    public string LayoutClass => this == Overview ? "overview-table" : this == Priority ? "priority-table" : "wide-table";
     public TableColumn[] Columns { get; } = headers.Select((header, index) =>
         new TableColumn(header, header, AlignRight: index > 0, Sortable: true,
-            Comparer: Compare)).ToArray();
+            MinWidth: header == "PID" ? 76 : 106, Comparer: Compare)).ToArray();
 
     private static int Compare(string a, string b)
     {

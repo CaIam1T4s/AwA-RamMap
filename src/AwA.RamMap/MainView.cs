@@ -11,6 +11,12 @@ internal sealed class MainView(Window window) : Component
     // Arc 默认给三列以上表格设置 560px 的内部最小宽度。概览可更窄，宽表由表格自身横向滚动。
     internal static readonly AwAUI.Css.StyleSheet TableStyles = AwAUI.Css.StyleSheet.Parse("""
         .overview-table [data-slot="arc-table-scroller"] > div { min-width: 0 !important; }
+        .wide-table [data-slot="arc-table-scroller"] > div { min-width: 800px !important; }
+        .priority-table [data-slot="arc-table-scroller"] > div { min-width: 660px !important; }
+        [data-slot="arc-table-resize-handle"] {
+            width: 8px; height: 18px; align-self: center; border-right: 2px solid #98a7ba; margin-right: 2px;
+        }
+        [data-slot="arc-table-resize-handle"]:hover { background-color: #6399d9; }
         .dense-table [data-slot="arc-table-row"] [data-col-key] {
             padding: 1px 8px !important; font-size: 12px !important; line-height: 16px !important;
         }
@@ -229,7 +235,8 @@ internal sealed class MainView(Window window) : Component
             Columns = current.Columns,
             Rows = tables.Rows(current),
             MotionLevelOverride = ArcMotionLevel.Off,
-            Class = $"{(compact ? "dense-table" : "")} {(current == MemoryPage.Overview ? "overview-table" : "")}",
+            Class = (compact ? "dense-table " : "") + current.LayoutClass,
+            ResizableColumns = true,
             EstimatedRowHeight = compact ? 21 : null,
             MaxHeight = current == MemoryPage.Processes ? processHeight : null,
             EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
