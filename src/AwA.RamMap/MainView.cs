@@ -29,11 +29,7 @@ internal sealed class MainView(Action close) : Component
     private Page current = Pages[0];
     private bool showAbout;
 
-    protected override void OnMount()
-    {
-        ArcTheme.Attach(Root!);
-        ArcTheme.Apply(theme => theme.Light().Compact().Accent("#2166b1"));
-    }
+    protected override void OnMount() => ArcTheme.Attach(Root!);
 
     protected override Node Build() => new Div
     {
@@ -78,11 +74,11 @@ internal sealed class MainView(Action close) : Component
             {
                 Style = "display:flex;align-items:center;gap:16px;padding:0 16px 12px;",
                 Children = [
-                    new Button { Disabled = true, Children = ["刷新"] },
+                    new Button { Size = ControlSize.Small, Disabled = true, Children = ["刷新"] },
                     new Div { Style = "flex:1;color:#52647a;", Children = [showAbout
                         ? "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10"
                         : $"{current.Description}   ·   尚未采集数据"] },
-                    new Button { Variant = ButtonVariant.Secondary, OnClick = _ => close(), Children = ["关闭"] }
+                    new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, OnClick = _ => close(), Children = ["关闭"] }
                 ]
             }
         ]
@@ -92,7 +88,7 @@ internal sealed class MainView(Action close) : Component
 
     private static DropdownMenu Menu(string title, params ArcMenuItem[] items) => new()
     {
-        Trigger = new Button { Variant = ButtonVariant.Ghost, Children = [title] },
+        Trigger = new Button { Size = ControlSize.Small, Variant = ButtonVariant.Ghost, Children = [title] },
         Items = items
     };
 

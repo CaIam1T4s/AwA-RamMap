@@ -15,7 +15,7 @@
 [Program.cs](../src/AwA.RamMap/Program.cs) 负责应用启动，[MainView.cs](../src/AwA.RamMap/MainView.cs) 负责主窗口布局和交互：
 
 1. `Program.Main` 在 STA 线程启动 `AwAppBuilder`，使用 Windows 平台包自动注册的后端、软件渲染和默认文字引擎。
-2. `RamMapApplication.Initialize` 调用 `ArcControls.Register()` 和 `ArcTheme.Register()`，再由桌面生命周期创建主窗口。
+2. `RamMapApplication.Initialize` 注册 Arc 控件和主题，在创建窗口前通过 `ArcTheme.Apply` 设置全局 `Compact` 密度。按钮显式使用 `ControlSize.Small`，表格使用 `TableDensity.Compact`，无独立尺寸选项的控件跟随主题。
 3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
 4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。`Pages` 定义各页名称、说明和表头；切换页签时更新当前页并调用 `Invalidate()`。使用统计页额外预留横向页面状态分布和纵向用途分布，不用模拟数据填充。
 
