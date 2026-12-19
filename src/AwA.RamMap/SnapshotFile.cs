@@ -75,6 +75,30 @@ internal static class SnapshotFile
             string.IsNullOrEmpty(p.Name) || p.WorkingSet < 0 || p.PrivateBytes < 0 || p.PeakWorkingSet < 0))
             throw new InvalidDataException("快照的进程数据无效。");
 
+        if (snapshot.WorkingSets is { } sets)
+        {
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var scanned = new HashSet<int>();
+            if (sets.Files is null || sets.ScannedProcesses < 0 || sets.ScannedProcesses > ids.Count)
+                throw new InvalidDataException("快照的文件采集范围无效。");
+            foreach (var file in sets.Files)
+            {
+                if (file is null || string.IsNullOrWhiteSpace(file.Path) || !paths.Add(file.Path) ||
+                    file.Processes is not { Length: > 0 })
+                    throw new InvalidDataException("快照中的文件记录无效。");
+                var references = new HashSet<int>();
+                long pages = 0;
+                foreach (var entry in file.Processes)
+                {
+                    scanned.Add(entry.ProcessId);
+                    pages += entry.Pages;
+                    if (entry.Pages <= 0 || pages > long.MaxValue / m.PageSize || !ids.Contains(entry.ProcessId) ||
+                        !references.Add(entry.ProcessId) || scanned.Count > sets.ScannedProcesses)
+                        throw new InvalidDataException("快照的文件工作集无效。");
+                }
+            }
+        }
+
         var starts = new HashSet<ulong>();
         if (snapshot.Ranges is null || snapshot.Ranges.Any(r => !starts.Add(r.Start) || r.Length == 0 ||
             r.Length - 1 > ulong.MaxValue - r.Start))

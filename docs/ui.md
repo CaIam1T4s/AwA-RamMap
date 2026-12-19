@@ -19,7 +19,7 @@
 1. `Program.Main` 在 STA 线程启动 `AwAppBuilder`，使用 Windows 平台包自动注册的后端、软件渲染和默认文字引擎。
 2. `RamMapApplication.Initialize` 注册 Arc 控件和主题，在创建窗口前通过 `ArcTheme.Apply` 设置全局 `Compact` 密度。按钮显式使用 `ControlSize.Small`，表格使用 `TableDensity.Compact`，无独立尺寸选项的控件跟随主题。
 3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
-4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。[MemoryPage.cs](../src/AwA.RamMap/MemoryPage.cs) 定义页签、表头和排序逻辑。切换页签复用最近一次采集，不重新查询 Windows。
+4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。[MemoryPage.cs](../src/AwA.RamMap/MemoryPage.cs) 定义页签、表头和排序逻辑。切换页签复用最近一次采集，首次进入实时文件页时例外。
 
 ## 标题栏与主题
 
@@ -51,6 +51,12 @@
 - `Process.GetProcesses()` 提供工作集和私有提交等计数。工作集包含共享页，私有提交不等于私有物理内存。跳过 PID 0 及读取期间退出的进程。
 - `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。分布条以 `GetPerformanceInfo` 的已用/可用比例为准，在可用区按备用、已清零、空闲的实际计数比例分色。缺少列表数据时回退到两段显示。
 - 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
+
+## 文件映射工作集
+
+[FileWorkingSets.cs](../src/AwA.RamMap/FileWorkingSets.cs) 按需通过 `K32QueryWorkingSet` 获取可访问进程的驻留虚拟页，按 `Shared` 位排除私有副本。按地址排序后用 `VirtualQueryEx` 分区，仅处理 `MEM_IMAGE` 和 `MEM_MAPPED`，按分配基址调用 `K32GetMappedFileNameW` 解析路径。不会读取页面内容或启用调试权限。单个工作集查询缓冲区上限为 32 MiB。扫描数表示成功读到工作集的进程数，不保证能解析其所有路径。进程退出和映射变化可能造成遗漏；共享页未按物理页去重。
+
+[MainView.Files.cs](../src/AwA.RamMap/MainView.Files.cs) 复用 Arc 表格选择和排序，摘要按路径汇总，详情按 PID 拆分。`WorkingSets` 是快照的可选字段，旧快照缺少该字段时不回查本机。保存前和打开时检查路径唯一性、进程引用和页数范围。
 
 ## 清理操作
 

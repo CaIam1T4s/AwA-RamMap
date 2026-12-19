@@ -55,6 +55,7 @@ internal sealed partial class MainView(Window window) : Component
         if (busy || pendingCleanup is not null || Root?.Host?.Dispatcher is not { } dispatcher) return;
         if (cleanup is not null && (action != Operation.Refresh || !CanClean)) return;
         var previous = tables?.Snapshot;
+        bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
         busy = true;
         showAbout = false;
@@ -78,7 +79,7 @@ internal sealed partial class MainView(Window window) : Component
                     result = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture()));
+                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles)));
             }
             else
             {
@@ -123,6 +124,7 @@ internal sealed partial class MainView(Window window) : Component
                 tables = next;
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
+                UpdateFileRows();
             }
             message = result;
             busy = false;
@@ -213,26 +215,24 @@ internal sealed partial class MainView(Window window) : Component
                         showAbout = true;
                         Invalidate();
                     })),
-                    current == MemoryPage.Processes ? ProcessFilter() : new Div()
+                    current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
+                        filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
+                        : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",
+                            filteredFiles.Length, tables?.Snapshot.WorkingSets?.Files.Length ?? 0) : new Div()
                 ]
             },
             new Tabs
             {
                 Variant = TabsVariant.Line,
                 Value = current.Name,
-                ValueChanged = name =>
-                {
-                    current = MemoryPage.All.First(page => page.Name == name);
-                    if (!busy && tables is not null) message = null;
-                    showAbout = false;
-                    Invalidate();
-                },
+                ValueChanged = name => SwitchPage(MemoryPage.All.First(page => page.Name == name)),
                 Children = [new TabsList
                 {
                     Children = [.. MemoryPage.All.Select(page => new TabsTrigger
                     {
                         Class = compact ? "px-2 py-1 text-xs" : null,
-                        Value = page.Name, Disabled = !page.Enabled, Children = [page.Name]
+                        Value = page.Name, Disabled = !page.Enabled || (busy && page.IsFilePage && tables?.Snapshot.WorkingSets is null),
+                        Children = [page.Name]
                     })]
                 }]
             },
@@ -276,14 +276,14 @@ internal sealed partial class MainView(Window window) : Component
         Invalidate();
     }
 
-    private Node ProcessFilter() => new Div
+    private static Node SearchFilter(string query, Action<string> setQuery, string hint, int matches, int total) => new Div
     {
         Style = "flex:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;",
         Children = [
             new Div
             {
                 Class = "text-secondary text-xs",
-                Children = [$"{filteredProcesses?.Length ?? 0} / {tables?.Snapshot.Processes.Length ?? 0}"]
+                Children = [$"{matches} / {total}"]
             },
             new Div
             {
@@ -291,9 +291,9 @@ internal sealed partial class MainView(Window window) : Component
                 Children = [new AwA.Arc.Input
                 {
                     Size = ControlSize.Small,
-                    Value = processQuery,
-                    ValueChanged = SetProcessQuery,
-                    Placeholder = "进程名称或 PID",
+                    Value = query,
+                    ValueChanged = setQuery,
+                    Placeholder = hint,
                     Leading = new Svg(ArcIcons.Search) { Width = 14, Height = 14 }
                 }]
             },
@@ -301,8 +301,8 @@ internal sealed partial class MainView(Window window) : Component
             {
                 Size = ControlSize.Small,
                 Variant = ButtonVariant.Ghost,
-                Disabled = processQuery.Length == 0,
-                OnClick = _ => SetProcessQuery(string.Empty),
+                Disabled = query.Length == 0,
+                OnClick = _ => setQuery(string.Empty),
                 Children = ["重置"]
             }
         ]
@@ -316,12 +316,15 @@ internal sealed partial class MainView(Window window) : Component
         {
             Key = current.Name,
             Columns = current.Columns,
-            Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses : tables.Rows(current),
+            Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
+                : current == MemoryPage.Files ? filteredFiles
+                : current == MemoryPage.FileDetails ? fileDetails : tables.Rows(current),
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
             StickyHeader = true,
-            EmptyText = current == MemoryPage.Processes ? "没有匹配的进程。"
+            EmptyText = current.IsFilePage ? FileEmptyText()
+                : current == MemoryPage.Processes ? "没有匹配的进程。"
                 : current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
             ShowFooter = false,
@@ -335,6 +338,7 @@ internal sealed partial class MainView(Window window) : Component
             Style = "flex:1;min-width:0;min-height:0;overflow:hidden;",
             Children = [grid]
         };
+        if (current.IsFilePage) return FileContent(grid, table);
         if (current != MemoryPage.Overview) return table;
 
         var m = snapshot.Memory;

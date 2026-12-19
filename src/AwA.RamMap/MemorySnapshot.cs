@@ -15,7 +15,9 @@ internal sealed record PageLists(long Zeroed, long Free, long Modified, long Mod
 internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memory, PageLists? Lists,
     ProcessMemory[] Processes, PhysicalRange[] Ranges, string? RangeError)
 {
-    public static MemorySnapshot Capture()
+    public FileWorkingSets? WorkingSets { get; init; }
+
+    public static MemorySnapshot Capture(bool includeFiles = false)
     {
         if (!GetPerformanceInfo(out var memory, Marshal.SizeOf<PerformanceInfo>()))
             throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -25,14 +27,15 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
         var time = DateTime.Now;
         var lists = ReadPageLists();
         var processes = ReadProcesses();
+        var files = includeFiles ? FileWorkingSets.Capture(processes) : null;
         try
         {
-            return new(time, memory, lists, processes, ReadPhysicalRanges(), null);
+            return new(time, memory, lists, processes, ReadPhysicalRanges(), null) { WorkingSets = files };
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // 固件资源映射不可读时仍可查看其他统计。
-            return new(time, memory, lists, processes, [], ex.Message);
+            return new(time, memory, lists, processes, [], ex.Message) { WorkingSets = files };
         }
     }
 

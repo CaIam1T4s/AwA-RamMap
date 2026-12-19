@@ -11,7 +11,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
 
     // 与 Arc Gallery 一样只给弹性列设下限；拖动后由 Table 接管该列的宽度。
     public TableColumn[] Columns { get; } = fields.Select((field, index) =>
-        new TableColumn(field.Header, field.Header, AlignRight: index > 0, Sortable: true,
+        new TableColumn(field.Header, field.Header, AlignRight: index > 0 && field.Header != "完整路径", Sortable: true,
             MinWidth: field.MinWidth, Resizable: true, Comparer: Compare)).ToArray();
 
     private static int Compare(string a, string b)
@@ -36,8 +36,13 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
     public static readonly MemoryPage Ranges = new("物理范围",
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
+    public static readonly MemoryPage Files = new("文件摘要",
+        ("文件名", 208), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
+    public static readonly MemoryPage FileDetails = new("文件详细信息",
+        ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125));
+    public bool IsFilePage => this == Files || this == FileDetails;
     public static readonly MemoryPage[] All = [
-        Overview, Processes, Priority, new("物理页"), Ranges, new("文件摘要"), new("文件详细信息")
+        Overview, Processes, Priority, new("物理页"), Ranges, Files, FileDetails
     ];
 }
 
@@ -83,7 +88,29 @@ internal sealed class SnapshotTables(MemorySnapshot snapshot)
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
             MemoryPage.Ranges.Row(range.Start.ToString(), $"0x{range.Start:X16}", $"0x{range.Start + (range.Length - 1):X16}",
                 (range.Length / 1048576d).ToString("N3"), (range.Length / (ulong)m.PageSize).ToString("N0")))];
+        if (snapshot.WorkingSets is { } sets)
+        {
+            tables.rows[MemoryPage.Files] = [.. sets.Files.Select(file => MemoryPage.Files.Row(
+                file.Path, Path.GetFileName(file.Path), size(file.Processes.Sum(p => (long)p.Pages)),
+                file.Processes.Length.ToString("N0"), file.Path))];
+        }
         return tables;
+    }
+
+    public TableRow[] FileRows(string query)
+    {
+        string term = query.Trim();
+        var files = Rows(MemoryPage.Files);
+        return term.Length == 0 ? files : [.. files.Where(row => row.Id.Contains(term, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    public TableRow[] DetailsFor(string? path)
+    {
+        var file = Snapshot.WorkingSets?.Files.FirstOrDefault(f => f.Path == path);
+        if (file is null) return [];
+        var names = Snapshot.Processes.ToDictionary(p => p.Id, p => p.Name);
+        return [.. file.Processes.Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),
+            names[p.ProcessId], p.ProcessId.ToString(), MiB(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0")))];
     }
 
     public TableRow[] FilterProcesses(string query)
