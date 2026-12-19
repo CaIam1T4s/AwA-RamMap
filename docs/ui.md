@@ -21,6 +21,14 @@
 3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
 4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。`Pages` 定义各页名称、说明和表头；切换页签时更新当前页并调用 `Invalidate()`。使用统计页额外预留横向页面状态分布和纵向用途分布，不用模拟数据填充。
 
+## 标题栏与主题
+
+窗口使用 `WindowDecorations.ExtendClientArea` 和紧凑的 Arc `TitleBar`。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
+
+应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。
+
+## 数据视图
+
 新增内存视图时，将 Windows 数据采集与 `Build()` 分开，避免在 UI 线程枚举进程。表格及图表优先使用已引入的 Tables 和 Charts。引入反射、动态代码或新依赖后，应重新发布并运行原生程序，不能仅以 `dotnet run` 判断 AOT 兼容性。
 
 ## 依赖维护

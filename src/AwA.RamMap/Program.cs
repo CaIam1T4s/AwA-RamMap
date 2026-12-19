@@ -45,13 +45,14 @@ public sealed class RamMapApplication : Application
             var window = new Window(new WindowOptions
             {
                 Title = "AwA-RamMap",
-                Size = new Size(1120, 760)
+                Decorations = WindowDecorations.ExtendClientArea,
+                Size = new Size(1120, 796)
             })
             {
                 MinWidth = 960,
                 MinHeight = 540
             };
-            window.Content = new MainView(window.Close);
+            window.Content = new MainView(window);
             desktop.MainWindow = window;
         }
     }

@@ -1,10 +1,12 @@
 using AwA.Arc;
+using AwAUI;
+using AwAUI.Platform;
 using AwAUI.UI;
 using Button = AwA.Arc.Button;
 
 namespace AwA.RamMap;
 
-internal sealed class MainView(Action close) : Component
+internal sealed class MainView(Window window) : Component
 {
     private sealed record Page(string Name, string Description, params string[] Columns);
 
@@ -29,18 +31,70 @@ internal sealed class MainView(Action close) : Component
     private Page current = Pages[0];
     private bool showAbout;
 
-    protected override void OnMount() => ArcTheme.Attach(Root!);
+    private readonly Ref<Element> titleRegion = new();
+    private readonly Ref<Element> themeButton = new();
+
+    protected override void OnMount()
+    {
+        ArcTheme.Attach(Root!);
+        window.NonClientHitTest = HitTest;
+        window.StateChanged += UpdateCaption;
+    }
+
+    protected override void OnUnmount()
+    {
+        window.StateChanged -= UpdateCaption;
+        window.NonClientHitTest = null;
+    }
+
+    private void UpdateCaption(Window _) => Invalidate();
+
+    private WindowHitTestKind HitTest(Point point)
+    {
+        // 仅标题和留白参与系统拖动，右侧主题及窗口按钮保留客户端点击。
+        if (titleRegion.Current?.GetBoundingClientRect().Contains(point) == true &&
+            themeButton.Current is { } button && point.X < button.GetBoundingClientRect().Left)
+            return WindowHitTestKind.Caption;
+
+        return WindowHitTestKind.Default;
+    }
+
+    private Node Caption() => new Div
+    {
+        Ref = titleRegion,
+        Children = [new TitleBar
+        {
+            Title = window.Title,
+            Icon = ArcIcons.Activity,
+            Compact = true,
+            IsMaximized = window.IsMaximized,
+            OnMinimize = () => window.Minimize(),
+            OnMaximizeRestore = () => window.ToggleMaximize(),
+            OnClose = window.Close,
+            Actions = [new ThemeSwitcher
+            {
+                Ref = themeButton,
+                Size = ControlSize.Small,
+                Variant = ButtonVariant.Ghost,
+                IsIconOnly = true,
+                ShowLabel = false
+            }]
+        }]
+    };
 
     protected override Node Build() => new Div
     {
-        Style = "display:flex;flex-direction:column;height:100%;background:#f5f7fa;color:#182535;font-size:14px;",
+        Class = "bg-background text-foreground",
+        Style = "display:flex;flex-direction:column;height:100%;font-size:14px;",
         Children = [
+            Caption(),
             new Div
             {
-                Style = "display:flex;align-items:center;padding:4px 12px;background:white;",
+                Class = "bg-surface",
+                Style = "display:flex;align-items:center;padding:4px 12px;",
                 Children = [
                     Menu("文件", Disabled("open", "打开快照…"), Disabled("save", "保存快照…"),
-                        new ArcMenuItem("exit", "退出", OnClick: close)),
+                        new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     Menu("清空", Disabled("sets", "工作集"), Disabled("modified", "已修改页面列表"),
                         Disabled("standby", "备用列表"), Disabled("low", "优先级 0 备用列表")),
                     Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
@@ -67,7 +121,8 @@ internal sealed class MainView(Action close) : Component
             },
             new Div
             {
-                Style = "flex:1;min-height:0;overflow:auto;margin:8px 16px;background:white;border:1px solid #dce3ec;border-radius:8px;",
+                Class = "bg-surface border border-border",
+                Style = "flex:1;min-height:0;overflow:auto;margin:8px 16px;border-radius:8px;",
                 Children = [current == Pages[0] ? Overview() : Details()]
             },
             new Div
@@ -75,10 +130,10 @@ internal sealed class MainView(Action close) : Component
                 Style = "display:flex;align-items:center;gap:16px;padding:0 16px 12px;",
                 Children = [
                     new Button { Size = ControlSize.Small, Disabled = true, Children = ["刷新"] },
-                    new Div { Style = "flex:1;color:#52647a;", Children = [showAbout
+                    new Div { Class = "text-secondary", Style = "flex:1;", Children = [showAbout
                         ? "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10"
                         : $"{current.Description}   ·   尚未采集数据"] },
-                    new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, OnClick = _ => close(), Children = ["关闭"] }
+                    new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, OnClick = _ => window.Close(), Children = ["关闭"] }
                 ]
             }
         ]
@@ -98,14 +153,15 @@ internal sealed class MainView(Action close) : Component
         Children = [
             new Div
             {
-                Style = "margin:0 0 8px 34px;background:#e9eef5;border-radius:6px;padding:6px 12px;color:#52647a;",
+                Class = "bg-surface-muted text-secondary",
+                Style = "margin:0 0 8px 34px;border-radius:6px;padding:6px 12px;",
                 Children = ["页面状态分布   ·   暂无数据"]
             },
             new Div
             {
                 Style = "display:flex;gap:12px;",
                 Children = [
-                    new Div { Style = "width:22px;background:#e9eef5;border-radius:6px;", AriaLabel = "用途分布：暂无数据" },
+                    new Div { Class = "bg-surface-muted", Style = "width:22px;border-radius:6px;", AriaLabel = "用途分布：暂无数据" },
                     new Div { Style = "flex:1;min-width:0;", Children = [Details()] }
                 ]
             }
