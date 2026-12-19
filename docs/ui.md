@@ -1,0 +1,42 @@
+# AwAUI 与 Arc 接入
+
+## 依赖清单
+
+直接依赖在 [AwA.RamMap.csproj](../src/AwA.RamMap/AwA.RamMap.csproj) 中声明，完整解析结果见 [packages.lock.json](../src/AwA.RamMap/packages.lock.json)。使用 NuGet.org，无需另外克隆框架源码。
+
+| 包 | 版本 | 用途 |
+| --- | --- | --- |
+| [AwAUI](https://www.nuget.org/packages/AwAUI/0.2.26) | 0.2.26 | UI 树、布局、文本、软件渲染和基础控件 |
+| [AwAUI.Desktop.Windows](https://www.nuget.org/packages/AwAUI.Desktop.Windows/0.2.26) | 0.2.26 | 桌面生命周期、Windows 后端注册与 Win32 窗口 |
+| [AwAUI.Arc](https://www.nuget.org/packages/AwAUI.Arc/0.1.17) | 0.1.17 | 聚合 Core、Primitives、Tables、Charts、Extras，C# 命名空间为 `AwA.Arc` |
+
+## 窗口与控件
+
+[Program.cs](../src/AwA.RamMap/Program.cs) 是最小接入示例：
+
+1. `Program.Main` 在 STA 线程启动 `AwAppBuilder`，使用 Windows 平台包自动注册的后端、软件渲染和默认文字引擎。
+2. `RamMapApplication.Initialize` 调用 `ArcControls.Register()` 和 `ArcTheme.Register()`，再由桌面生命周期创建主窗口。
+3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
+4. 用 `Build()` 返回组件树。当前包的 `Card`、`Badge` 等控件通过 `Children` 传入内容，例如 `new Badge { Children = ["未采集"] }`。不需要 XAML、Node.js 或外部 CSS 构建步骤。
+
+新增内存视图时，将 Windows 数据采集与 `Build()` 分开，避免在 UI 线程枚举进程。表格及图表优先使用已引入的 Tables 和 Charts。引入反射、动态代码或新依赖后，应重新发布并运行原生程序，不能仅以 `dotnet run` 判断 AOT 兼容性。
+
+## 依赖维护
+
+日常使用 `dotnet restore --locked-mode`。需要升级时，先核对 Arc 依赖的 AwAUI 版本，保持框架和 Windows 宿主同版。若仅需复现当前构建，使用 .NET SDK 10.0.404；有意更新 SDK 或包时执行：
+
+```powershell
+dotnet restore --force-evaluate
+git diff -- src/AwA.RamMap/packages.lock.json
+dotnet list src/AwA.RamMap package --include-transitive
+dotnet build --no-restore
+dotnet publish src/AwA.RamMap -c Release -r win-x64 --no-restore
+```
+
+检查锁文件差异及裁剪、AOT 警告。启动发布目录中的 EXE，确认窗口能响应、显示中文和 Arc 控件，并能正常关闭。
+
+## 上游资料
+
+- [AwAUI 框架与示例](https://github.com/AwAUI/AwAUI) · [HelloWorld 桌面入口](https://github.com/AwAUI/AwAUI/tree/main/samples/HelloWorld)
+- [AwA.Arc 控件与主题](https://github.com/AwAUI/AwA.Arc) · [桌面 Gallery](https://github.com/AwAUI/AwA.Arc/tree/main/samples/AwA.Arc.Gallery.Desktop)
+- [Microsoft Native AOT 发布与工具链要求](https://learn.microsoft.com/zh-cn/dotnet/core/deploying/native-aot/)

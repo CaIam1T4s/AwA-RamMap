@@ -1,0 +1,28 @@
+# AwA-RamMap
+
+面向 Windows x64 的轻量内存分析与管理工具，功能规划参考 [Microsoft Sysinternals RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap)。使用纯 C# 编写界面与应用逻辑，通过 .NET Native AOT 发布。
+
+当前只有可运行的 AwAUI + Arc 窗口。内存概览显示「未采集」，尚未实现内存统计、进程分析或清理操作。
+
+## 本地运行
+
+在 Windows 上安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，从仓库根目录执行：
+
+```powershell
+dotnet restore --locked-mode
+dotnet run --project src/AwA.RamMap --no-restore
+```
+
+也可打开 `AwA-RamMap.slnx`。已验证的 SDK 为 `10.0.404`。锁文件包含 SDK 对应的 AOT 工具版本，若其他 SDK 补丁版本导致锁定还原失败，请参阅[依赖维护说明](docs/ui.md#依赖维护)。
+
+## 发布 Windows x64 原生程序
+
+另需安装 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。这些工具用于原生链接，项目本身不需要 C++ 代码。
+
+```powershell
+dotnet publish src/AwA.RamMap -c Release -r win-x64 --no-restore
+```
+
+先执行上面的还原命令。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
+
+[UI 接入、依赖与上游文档](docs/ui.md)
