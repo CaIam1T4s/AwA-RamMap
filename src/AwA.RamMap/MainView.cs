@@ -12,8 +12,10 @@ internal sealed class MainView(Window window) : Component
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
-    private bool refreshing;
-    private string? error;
+    private enum Operation { Refresh, Open, Save }
+    private bool busy;
+    private string? snapshotName;
+    private string? message;
     private bool showAbout;
 
     private readonly Ref<Element> titleRegion = new();
@@ -44,38 +46,84 @@ internal sealed class MainView(Window window) : Component
         InvalidateFromLayout();
     }
 
-    private void Refresh()
-    {
-        if (refreshing || Root?.Host?.Dispatcher is not { } dispatcher) return;
-        refreshing = true;
-        showAbout = false;
-        error = null;
-        Invalidate();
-        _ = Task.Run(() =>
-        {
-            SnapshotTables? next = null;
-            string? failure = null;
-            try { next = SnapshotTables.Load(); }
-            catch (Exception ex) { failure = ex.Message; }
+    private void Refresh() => _ = RunAsync(Operation.Refresh);
 
-            dispatcher.Post(() =>
+    private async Task RunAsync(Operation action)
+    {
+        if (busy || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        var previous = tables?.Snapshot;
+        if (action == Operation.Save && previous is null) return;
+        busy = true;
+        showAbout = false;
+        string label = action switch { Operation.Open => "打开快照", Operation.Save => "保存快照", _ => "刷新" };
+        message = $"正在{label}…";
+        Invalidate();
+
+        SnapshotTables? next = null;
+        string? source = null;
+        string? result = null;
+        try
+        {
+            if (action == Operation.Refresh)
             {
-                if (!IsMounted) return;
-                tables = next ?? tables;
-                error = failure;
-                refreshing = false;
-                Invalidate();
-            });
+                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture()));
+            }
+            else
+            {
+                var storage = window.StorageProvider ?? throw new InvalidOperationException("当前窗口无法使用文件选择器。");
+                var options = new FilePickerOptions
+                {
+                    Title = label,
+                    DefaultExtension = SnapshotFile.Extension,
+                    FileTypes = { new FilePickerFileType("AwA-RamMap 快照") { Patterns = { $"*.{SnapshotFile.Extension}" } } }
+                };
+                if (action == Operation.Save)
+                {
+                    options.SuggestedFileName = $"RamMap-{previous!.CapturedAt:yyyyMMdd-HHmmss}.{SnapshotFile.Extension}";
+                    var file = await storage.SaveFileAsync(options);
+                    if (file is not null)
+                    {
+                        await Task.Run(() => SnapshotFile.Save(file.Path, previous));
+                        result = $"已保存快照：{file.Name}";
+                    }
+                }
+                else
+                {
+                    var file = await storage.OpenFileAsync(options);
+                    if (file is not null)
+                    {
+                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(file.Path)));
+                        source = file.Name;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            result = $"{label}失败：{ex.Message}";
+        }
+
+        dispatcher.Post(() =>
+        {
+            if (!IsMounted) return;
+            if (next is not null)
+            {
+                tables = next;
+                snapshotName = source;
+            }
+            message = result;
+            busy = false;
+            Invalidate();
         });
     }
 
     private string Status()
     {
-        if (refreshing) return "正在采集内存数据…";
-        if (error is not null) return $"刷新失败：{error}" + (tables is null ? "" : "（保留上次数据）");
+        if (message is not null) return message;
         if (showAbout) return "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10";
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
+        if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
         if (compact) return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程";
         return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
     }
@@ -141,13 +189,15 @@ internal sealed class MainView(Window window) : Component
                 Class = "bg-surface",
                 Style = compact ? "display:flex;align-items:center;padding:0 4px;" : "display:flex;align-items:center;padding:4px 12px;",
                 Children = [
-                    Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !refreshing, OnClick: Refresh),
-                        Disabled("open", "打开快照…"), Disabled("save", "保存快照…"),
+                    Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !busy, OnClick: Refresh),
+                        new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
+                        new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     Menu("清空", Disabled("sets", "工作集"), Disabled("modified", "已修改页面列表"),
                         Disabled("standby", "备用列表"), Disabled("low", "优先级 0 备用列表")),
                     Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
                     {
+                        if (!busy) message = null;
                         showAbout = true;
                         Invalidate();
                     }))
@@ -160,6 +210,7 @@ internal sealed class MainView(Window window) : Component
                 ValueChanged = name =>
                 {
                     current = MemoryPage.All.First(page => page.Name == name);
+                    if (!busy && tables is not null) message = null;
                     showAbout = false;
                     Invalidate();
                 },
@@ -183,14 +234,14 @@ internal sealed class MainView(Window window) : Component
                 Class = "bg-surface border-t border-border",
                 Style = "display:flex;align-items:center;gap:8px;padding:6px;",
                 Children = [
-                    new Div { Class = "text-secondary", Style = "flex:1;", Children = [Status()] },
+                    new Div { Class = "text-secondary truncate", Style = "flex:1;min-width:0;", Children = [Status()] },
                     new Button
                     {
                         Size = ControlSize.Small,
                         Variant = ButtonVariant.Secondary,
-                        Disabled = refreshing,
+                        Disabled = busy,
                         OnClick = _ => Refresh(),
-                        Children = [new Svg(ArcIcons.RefreshCw) { Width = 14, Height = 14 }, "刷新"]
+                        Children = [new Svg(ArcIcons.RefreshCw) { Width = 14, Height = 14 }, snapshotName is null ? "刷新" : "返回实时"]
                     }
                 ]
             }

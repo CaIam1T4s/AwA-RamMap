@@ -46,9 +46,8 @@ internal sealed class SnapshotTables(MemorySnapshot snapshot)
     public MemorySnapshot Snapshot { get; } = snapshot;
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
-    public static SnapshotTables Load()
+    public static SnapshotTables FromSnapshot(MemorySnapshot snapshot)
     {
-        var snapshot = MemorySnapshot.Capture();
         var tables = new SnapshotTables(snapshot);
         var m = snapshot.Memory;
         string size(long pages) => MiB(pages * m.PageSize);

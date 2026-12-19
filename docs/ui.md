@@ -43,7 +43,9 @@
 
 ## 数据视图
 
-`MainView.Refresh` 在后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs)，完成后由 UI 调度器一次性替换数据。刷新期间不重复发起查询，失败时保留上次结果并显示错误。
+`MainView.RunAsync` 串行处理刷新、打开和保存。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建四个视图。UI 调度器一次性替换数据，取消或失败时保留上次结果。
+
+[SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 通过 `System.Text.Json` 源生成读写带版本号的 `.awaram` 文件，上限 16 MiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
 - `GetPerformanceInfo` 返回以页为单位的物理内存、缓存、内核池和提交计数。已用量按总量减可用量计算。各指标有重叠，不能对表格逐行求和。
 - `Process.GetProcesses()` 提供工作集和私有提交等计数。工作集包含共享页，私有提交不等于私有物理内存。跳过 PID 0 及读取期间退出的进程。
