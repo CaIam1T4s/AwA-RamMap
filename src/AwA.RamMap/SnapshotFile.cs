@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,7 +10,7 @@ internal static class SnapshotFile
     public const string Extension = "awaram";
     private const int Version = 1;
     private const int MaxBytes = 16 * 1024 * 1024;
-    internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot);
+    internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot, byte[]? CompressedPages = null);
 
     public static void Save(string path, MemorySnapshot snapshot)
     {
@@ -17,7 +18,16 @@ internal static class SnapshotFile
             throw new InvalidDataException($"请使用 .{Extension} 扩展名。");
 
         Validate(snapshot);
-        byte[] data = JsonSerializer.SerializeToUtf8Bytes(new Document("AwA-RamMap", Version, snapshot),
+        byte[]? compressed = null;
+        if (snapshot.PageFlags is { } flags)
+        {
+            if (flags.Length != PhysicalPages.ValidateRanges(snapshot) || flags.Any(b => b > 127))
+                throw new InvalidDataException("物理页数据无效。");
+            using var buffer = new MemoryStream();
+            using (var zip = new BrotliStream(buffer, CompressionLevel.Fastest)) zip.Write(flags);
+            compressed = buffer.ToArray();
+        }
+        byte[] data = JsonSerializer.SerializeToUtf8Bytes(new Document("AwA-RamMap", Version, snapshot, compressed),
             SnapshotJsonContext.Default.Document);
         if (data.Length > MaxBytes) throw new InvalidDataException("快照超过 16 MiB 上限。");
 
@@ -51,6 +61,16 @@ internal static class SnapshotFile
             throw new InvalidDataException("不支持此快照格式或版本。");
 
         Validate(snapshot);
+        if (document.CompressedPages is { } compressed)
+        {
+            var flags = new byte[PhysicalPages.ValidateRanges(snapshot)];
+            using var decoder = new BrotliDecoder();
+            var status = decoder.Decompress(compressed, flags, out int consumed, out int written);
+            if (status != System.Buffers.OperationStatus.Done || consumed != compressed.Length ||
+                written != flags.Length || flags.Any(b => b > 127))
+                throw new InvalidDataException("快照中的物理页数据无效。");
+            snapshot = snapshot with { PageFlags = flags };
+        }
         return snapshot;
     }
 

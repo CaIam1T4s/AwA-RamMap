@@ -52,6 +52,14 @@
 - `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。分布条以 `GetPerformanceInfo` 的已用/可用比例为准，在可用区按备用、已清零、空闲的实际计数比例分色。缺少列表数据时回退到两段显示。
 - 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
 
+## 物理页与用途统计
+
+[MainView.Pages.cs](../src/AwA.RamMap/MainView.Pages.cs) 提供手动采集入口。只在用户点击「采集物理页」时通过 [MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 在临时令牌上启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`。普通刷新、清理后刷新和离线查看不会请求逐页权限。
+
+[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。每页只保留用途和列表编号，共 1 字节；零页和空闲页按未分配统计，未知用途显示原始编号。`.awaram` 中使用可选的 `CompressedPages` 字段，Brotli 解码长度由物理范围限定，最多 64 MiB，不保存内核指针。
+
+[SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页列表只创建当前 256 条表格行，地址按物理范围分段计算，跳过地址空洞。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，普通刷新后不再显示旧物理页。
+
 ## 文件映射工作集
 
 [FileWorkingSets.cs](../src/AwA.RamMap/FileWorkingSets.cs) 按需通过 `K32QueryWorkingSet` 获取可访问进程的驻留虚拟页，按 `Shared` 位排除私有副本。按地址排序后用 `VirtualQueryEx` 分区，仅处理 `MEM_IMAGE` 和 `MEM_MAPPED`，按分配基址调用 `K32GetMappedFileNameW` 解析路径。不会读取页面内容或启用调试权限。单个工作集查询缓冲区上限为 32 MiB。扫描数表示成功读到工作集的进程数，不保证能解析其所有路径。进程退出和映射变化可能造成遗漏；共享页未按物理页去重。

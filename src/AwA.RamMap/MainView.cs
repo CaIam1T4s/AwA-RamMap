@@ -12,7 +12,7 @@ internal sealed partial class MainView(Window window) : Component
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
-    private enum Operation { Refresh, Open, Save }
+    private enum Operation { Refresh, Open, Save, CapturePages }
     private bool busy;
     private string? snapshotName;
     private string? message;
@@ -42,7 +42,7 @@ internal sealed partial class MainView(Window window) : Component
     private void UpdateSize(UIRoot root)
     {
         bool narrow = root.ViewportSize.Width < 760;
-        bool changed = viewport.Measure(current.Columns);
+        bool changed = viewport.Measure(GridPage.Columns);
         if (compact == narrow && !changed) return;
         compact = narrow;
         InvalidateFromLayout();
@@ -57,11 +57,13 @@ internal sealed partial class MainView(Window window) : Component
         var previous = tables?.Snapshot;
         bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
+        if (action == Operation.CapturePages && snapshotName is not null) return;
         busy = true;
         showAbout = false;
         string label = cleanup is null ? action switch
         {
-            Operation.Open => "打开快照", Operation.Save => "保存快照", _ => "刷新"
+            Operation.Open => "打开快照", Operation.Save => "保存快照",
+            Operation.CapturePages => "采集物理页", _ => "刷新"
         } : $"清空{cleanup.Name}";
         message = $"正在{label}…";
         Invalidate();
@@ -71,7 +73,7 @@ internal sealed partial class MainView(Window window) : Component
         string? result = null;
         try
         {
-            if (action == Operation.Refresh)
+            if (action is Operation.Refresh or Operation.CapturePages)
             {
                 if (cleanup is not null)
                 {
@@ -79,7 +81,13 @@ internal sealed partial class MainView(Window window) : Component
                     result = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles)));
+                next = await Task.Run(() =>
+                {
+                    var data = MemorySnapshot.Capture(includeFiles);
+                    if (action == Operation.CapturePages)
+                        data = data with { PageFlags = PhysicalPages.Capture(data) };
+                    return SnapshotTables.FromSnapshot(data);
+                });
             }
             else
             {
@@ -125,6 +133,8 @@ internal sealed partial class MainView(Window window) : Component
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
                 UpdateFileRows();
+                showUsage = next.Snapshot.PageFlags is not null;
+                SetBatch(0);
             }
             message = result;
             busy = false;
@@ -215,7 +225,8 @@ internal sealed partial class MainView(Window window) : Component
                         showAbout = true;
                         Invalidate();
                     })),
-                    current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
+                    current == MemoryPage.Overview && tables?.Snapshot.PageFlags is not null ? UsageToggle()
+                        : current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
                         filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",
                             filteredFiles.Length, tables?.Snapshot.WorkingSets?.Files.Length ?? 0) : new Div()
@@ -314,16 +325,18 @@ internal sealed partial class MainView(Window window) : Component
         var snapshot = tables.Snapshot;
         var grid = new Table
         {
-            Key = current.Name,
-            Columns = current.Columns,
+            Key = GridPage.Name,
+            Columns = GridPage.Columns,
             Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
                 : current == MemoryPage.Files ? filteredFiles
-                : current == MemoryPage.FileDetails ? fileDetails : tables.Rows(current),
+                : current == MemoryPage.FileDetails ? fileDetails
+                : current == MemoryPage.Pages ? pageRows : tables.Rows(GridPage),
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
             StickyHeader = true,
-            EmptyText = current.IsFilePage ? FileEmptyText()
+            EmptyText = current == MemoryPage.Pages ? PageHint()
+                : current.IsFilePage ? FileEmptyText()
                 : current == MemoryPage.Processes ? "没有匹配的进程。"
                 : current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
@@ -338,6 +351,7 @@ internal sealed partial class MainView(Window window) : Component
             Style = "flex:1;min-width:0;min-height:0;overflow:hidden;",
             Children = [grid]
         };
+        if (current == MemoryPage.Pages) return PageContent(table);
         if (current.IsFilePage) return FileContent(grid, table);
         if (current != MemoryPage.Overview) return table;
 

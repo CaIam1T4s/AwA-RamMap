@@ -34,6 +34,11 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("进程名称", 155), ("PID", 84), ("工作集 (MiB)", 148), ("私有提交 (MiB)", 162), ("峰值工作集 (MiB)", 182));
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
+    public static readonly MemoryPage Pages = new("物理页",
+        ("物理地址", 179), ("页框号", 114), ("用途", 123), ("状态", 122));
+    public static readonly MemoryPage Usage = new("用途统计",
+        ("用途 (MiB)", 164), ("合计", 128), ("活动", 128), ("备用", 128), ("已修改", 124),
+        ("修改未写回", 154), ("转换中", 124), ("已清零", 124), ("空闲", 124), ("损坏", 116));
     public static readonly MemoryPage Ranges = new("物理范围",
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
     public static readonly MemoryPage Files = new("文件摘要",
@@ -42,11 +47,11 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125));
     public bool IsFilePage => this == Files || this == FileDetails;
     public static readonly MemoryPage[] All = [
-        Overview, Processes, Priority, new("物理页"), Ranges, Files, FileDetails
+        Overview, Processes, Priority, Pages, Ranges, Files, FileDetails
     ];
 }
 
-internal sealed class SnapshotTables(MemorySnapshot snapshot)
+internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
 {
     public MemorySnapshot Snapshot { get; } = snapshot;
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
@@ -94,6 +99,7 @@ internal sealed class SnapshotTables(MemorySnapshot snapshot)
                 file.Path, Path.GetFileName(file.Path), size(file.Processes.Sum(p => (long)p.Pages)),
                 file.Processes.Length.ToString("N0"), file.Path))];
         }
+        if (snapshot.PageFlags is { } pages) tables.BuildUsage(pages);
         return tables;
     }
 
