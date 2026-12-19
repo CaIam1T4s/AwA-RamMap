@@ -86,6 +86,16 @@ internal sealed class SnapshotTables(MemorySnapshot snapshot)
         return tables;
     }
 
+    public TableRow[] FilterProcesses(string query)
+    {
+        var all = Rows(MemoryPage.Processes);
+        string term = query.Trim();
+        if (term.Length == 0) return all;
+        bool byId = int.TryParse(term, NumberStyles.None, CultureInfo.InvariantCulture, out int id);
+        return all.Where((_, i) => byId ? Snapshot.Processes[i].Id == id
+            : Snapshot.Processes[i].Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
     public TableRow[] Rows(MemoryPage page) => rows.GetValueOrDefault(page) ?? [];
     public static string MiB(long bytes) => (bytes / 1048576d).ToString("N2", CultureInfo.CurrentCulture);
 }

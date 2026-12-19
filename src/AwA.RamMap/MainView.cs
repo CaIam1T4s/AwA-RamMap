@@ -17,6 +17,8 @@ internal sealed class MainView(Window window) : Component
     private string? snapshotName;
     private string? message;
     private bool showAbout;
+    private string processQuery = string.Empty;
+    private TableRow[]? filteredProcesses;
 
     private readonly Ref<Element> titleRegion = new();
     private readonly Ref<Element> themeButton = new();
@@ -109,6 +111,7 @@ internal sealed class MainView(Window window) : Component
             if (next is not null)
             {
                 tables = next;
+                filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
             }
             message = result;
@@ -200,7 +203,8 @@ internal sealed class MainView(Window window) : Component
                         if (!busy) message = null;
                         showAbout = true;
                         Invalidate();
-                    }))
+                    })),
+                    current == MemoryPage.Processes ? ProcessFilter() : new Div()
                 ]
             },
             new Tabs
@@ -256,6 +260,46 @@ internal sealed class MainView(Window window) : Component
         Items = items
     };
 
+    private void SetProcessQuery(string query)
+    {
+        if (processQuery == query) return;
+        processQuery = query;
+        filteredProcesses = tables?.FilterProcesses(query);
+        Invalidate();
+    }
+
+    private Node ProcessFilter() => new Div
+    {
+        Style = "flex:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;",
+        Children = [
+            new Div
+            {
+                Class = "text-secondary text-xs",
+                Children = [$"{filteredProcesses?.Length ?? 0} / {tables?.Snapshot.Processes.Length ?? 0}"]
+            },
+            new Div
+            {
+                Style = "width:190px;",
+                Children = [new AwA.Arc.Input
+                {
+                    Size = ControlSize.Small,
+                    Value = processQuery,
+                    ValueChanged = SetProcessQuery,
+                    Placeholder = "进程名称或 PID",
+                    Leading = new Svg(ArcIcons.Search) { Width = 14, Height = 14 }
+                }]
+            },
+            new Button
+            {
+                Size = ControlSize.Small,
+                Variant = ButtonVariant.Ghost,
+                Disabled = processQuery.Length == 0,
+                OnClick = _ => SetProcessQuery(string.Empty),
+                Children = ["重置"]
+            }
+        ]
+    };
+
     private Node Content()
     {
         if (tables is null) return new Div();
@@ -264,12 +308,13 @@ internal sealed class MainView(Window window) : Component
         {
             Key = current.Name,
             Columns = current.Columns,
-            Rows = tables.Rows(current),
+            Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses : tables.Rows(current),
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
             StickyHeader = true,
-            EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
+            EmptyText = current == MemoryPage.Processes ? "没有匹配的进程。"
+                : current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
             ShowFooter = false,
             Density = TableDensity.Compact,
