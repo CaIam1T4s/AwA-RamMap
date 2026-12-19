@@ -8,21 +8,6 @@ namespace AwA.RamMap;
 
 internal sealed class MainView(Window window) : Component
 {
-    internal static readonly AwAUI.Css.StyleSheet TableStyles = AwAUI.Css.StyleSheet.Parse("""
-        [data-slot="arc-table-resize-handle"] {
-            width: 12px !important; align-self: stretch !important; margin: 0 !important;
-            border-right: 2px solid #98a7ba; border-radius: 0 !important; cursor: col-resize;
-        }
-        [data-slot="arc-table-resize-handle"]:hover { background-color: #6399d9; }
-        .dense-table [data-slot="arc-table-row"] [data-col-key] {
-            padding: 1px 8px !important; font-size: 12px !important; line-height: 16px !important;
-        }
-        .dense-table [data-slot="arc-table-header"] { min-height: 26px !important; }
-        .dense-table [data-slot="arc-table-header"] button {
-            padding: 2px 6px !important; font-size: 12px !important;
-        }
-        """);
-
     private bool compact;
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
@@ -52,10 +37,10 @@ internal sealed class MainView(Window window) : Component
 
     private void UpdateSize(UIRoot root)
     {
-        bool dense = root.ViewportSize.Width < 760 || root.ViewportSize.Height < 796;
-        bool changed = viewport.Measure(current, dense);
-        if (compact == dense && !changed) return;
-        compact = dense;
+        bool narrow = root.ViewportSize.Width < 760;
+        bool changed = viewport.Measure(current.Columns);
+        if (compact == narrow && !changed) return;
+        compact = narrow;
         InvalidateFromLayout();
     }
 
@@ -226,12 +211,10 @@ internal sealed class MainView(Window window) : Component
         var grid = new Table
         {
             Key = current.Name,
-            Columns = viewport.ColumnsFor(current),
+            Columns = current.Columns,
             Rows = tables.Rows(current),
-            MotionLevelOverride = ArcMotionLevel.Off,
-            Class = compact ? "dense-table" : null,
+            MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
-            EstimatedRowHeight = compact ? 20 : null,
             MaxHeight = viewport.BodyHeight,
             StickyHeader = true,
             EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"

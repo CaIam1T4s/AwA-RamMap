@@ -4,22 +4,15 @@ using AwA.Arc;
 namespace AwA.RamMap;
 
 // 只生成表格数据，不在采集线程创建 UI 节点。
-internal sealed class MemoryPage(string name, params (string Header, int Width)[] fields)
+internal sealed class MemoryPage(string name, params (string Header, int MinWidth)[] fields)
 {
     public string Name { get; } = name;
     public bool Enabled => fields.Length > 0;
 
-    // 表头与表体分属不同滚动容器，不能分别按可用空间做 flex 等分。
-    public TableColumn[] CreateColumns(int availableWidth)
-    {
-        int spare = Math.Max(0, availableWidth - fields.Sum(field => field.Width));
-        return fields.Select((field, index) =>
-        {
-            int width = field.Width + spare / fields.Length + (index < spare % fields.Length ? 1 : 0);
-            return new TableColumn(field.Header, field.Header, AlignRight: index > 0, Sortable: true,
-                Width: $"{width}px", MinWidth: field.Header == "PID" ? 66 : 86, Comparer: Compare);
-        }).ToArray();
-    }
+    // 与 Arc Gallery 一样只给弹性列设下限；拖动后由 Table 接管该列的宽度。
+    public TableColumn[] Columns { get; } = fields.Select((field, index) =>
+        new TableColumn(field.Header, field.Header, AlignRight: index > 0, Sortable: true,
+            MinWidth: field.MinWidth, Resizable: true, Comparer: Compare)).ToArray();
 
     private static int Compare(string a, string b)
     {
@@ -36,9 +29,9 @@ internal sealed class MemoryPage(string name, params (string Header, int Width)[
         new(id, fields.Zip(values).ToDictionary(pair => pair.First.Header, pair => pair.Second));
 
     public static readonly MemoryPage Overview = new("使用统计",
-        ("内存指标", 182), ("大小 (MiB)", 162), ("页数", 138));
+        ("内存指标", 130), ("大小 (MiB)", 130), ("页数", 112));
     public static readonly MemoryPage Processes = new("进程",
-        ("进程名称", 220), ("PID", 96), ("工作集 (MiB)", 168), ("私有提交 (MiB)", 186), ("峰值工作集 (MiB)", 208));
+        ("进程名称", 155), ("PID", 84), ("工作集 (MiB)", 148), ("私有提交 (MiB)", 162), ("峰值工作集 (MiB)", 182));
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
     public static readonly MemoryPage Ranges = new("物理范围",

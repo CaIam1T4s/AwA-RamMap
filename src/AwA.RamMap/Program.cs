@@ -53,7 +53,10 @@ public sealed class RamMapApplication : Application
                 MinWidth = 560,
                 MinHeight = 520
             };
-            window.Styles.Add(MainView.TableStyles);
+            // Arc 0.1.17 在当前布局下把空的拖动手柄测量为 8×0，仅补齐命中高度。
+            window.Styles.Add(AwAUI.Css.StyleSheet.Parse("""
+                [data-slot="arc-table-resize-handle"] { min-height: 28px; }
+                """));
             window.Content = new MainView(window);
             desktop.MainWindow = window;
         }
