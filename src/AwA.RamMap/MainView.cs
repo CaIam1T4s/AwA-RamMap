@@ -6,7 +6,7 @@ using Button = AwA.Arc.Button;
 
 namespace AwA.RamMap;
 
-internal sealed class MainView(Window window) : Component
+internal sealed partial class MainView(Window window) : Component
 {
     private bool compact;
     private readonly TableViewport viewport = new();
@@ -50,14 +50,18 @@ internal sealed class MainView(Window window) : Component
 
     private void Refresh() => _ = RunAsync(Operation.Refresh);
 
-    private async Task RunAsync(Operation action)
+    private async Task RunAsync(Operation action, CleanupOption? cleanup = null)
     {
-        if (busy || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        if (busy || pendingCleanup is not null || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        if (cleanup is not null && (action != Operation.Refresh || !CanClean)) return;
         var previous = tables?.Snapshot;
         if (action == Operation.Save && previous is null) return;
         busy = true;
         showAbout = false;
-        string label = action switch { Operation.Open => "打开快照", Operation.Save => "保存快照", _ => "刷新" };
+        string label = cleanup is null ? action switch
+        {
+            Operation.Open => "打开快照", Operation.Save => "保存快照", _ => "刷新"
+        } : $"清空{cleanup.Name}";
         message = $"正在{label}…";
         Invalidate();
 
@@ -68,6 +72,12 @@ internal sealed class MainView(Window window) : Component
         {
             if (action == Operation.Refresh)
             {
+                if (cleanup is not null)
+                {
+                    await Task.Run(() => MemoryCleanup.Execute(cleanup.Command));
+                    result = $"已执行：{label}";
+                    label = "清空后重新采集";
+                }
                 next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture()));
             }
             else
@@ -196,8 +206,7 @@ internal sealed class MainView(Window window) : Component
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
-                    Menu("清空", Disabled("sets", "工作集"), Disabled("modified", "已修改页面列表"),
-                        Disabled("standby", "备用列表"), Disabled("low", "优先级 0 备用列表")),
+                    CleanupMenu(),
                     Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
                     {
                         if (!busy) message = null;
@@ -248,11 +257,10 @@ internal sealed class MainView(Window window) : Component
                         Children = [new Svg(ArcIcons.RefreshCw) { Width = 14, Height = 14 }, snapshotName is null ? "刷新" : "返回实时"]
                     }
                 ]
-            }
+            },
+            CleanupDialog()
         ]
     };
-
-    private static ArcMenuItem Disabled(string id, string label) => new(id, label, IsEnabled: false);
 
     private static DropdownMenu Menu(string title, params ArcMenuItem[] items) => new()
     {

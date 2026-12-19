@@ -52,6 +52,12 @@
 - `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。分布条以 `GetPerformanceInfo` 的已用/可用比例为准，在可用区按备用、已清零、空闲的实际计数比例分色。缺少列表数据时回退到两段显示。
 - 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
 
+## 清理操作
+
+[MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台调用 Windows 的 `NtSetSystemInformation(SystemMemoryListInformation)`。只对临时令牌启用已有的 `SeProfileSingleProcessPrivilege`，调用结束即释放。成功后重新采集，失败保留原数据。此接口为 Windows 内部接口，权限和可用性取决于系统版本及策略。
+
+验证菜单和取消路径不需要管理员权限。实际清空会改变系统状态，只应在获准的独立测试环境中验证。
+
 ## 依赖维护
 
 Debug 使用 [packages.debug.lock.json](../src/AwA.RamMap/packages.debug.lock.json)，Release 使用 `packages.lock.json`。切换配置时必须重新还原，不要跨配置复用 `--no-restore`。日常使用 `dotnet restore --locked-mode`。需要升级时，先核对 Arc 依赖的 AwAUI 版本，保持框架和 Windows 宿主同版。若仅需复现当前构建，使用 .NET SDK 10.0.404；有意更新 SDK 或包时执行：
