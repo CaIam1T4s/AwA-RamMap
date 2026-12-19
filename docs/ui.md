@@ -19,7 +19,7 @@
 1. `Program.Main` 在 STA 线程启动 `AwAppBuilder`，使用 Windows 平台包自动注册的后端、软件渲染和默认文字引擎。
 2. `RamMapApplication.Initialize` 注册 Arc 控件和主题，在创建窗口前通过 `ArcTheme.Apply` 设置全局 `Compact` 密度。按钮显式使用 `ControlSize.Small`，表格使用 `TableDensity.Compact`，无独立尺寸选项的控件跟随主题。
 3. `MainView.OnMount` 在组件挂载后调用 `ArcTheme.Attach(Root!)`。同一根节点下的子组件无需重复绑定主题。
-4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。`Pages` 定义各页名称、说明和表头；切换页签时更新当前页并调用 `Invalidate()`。使用统计页额外预留横向页面状态分布和纵向用途分布，不用模拟数据填充。
+4. `Build()` 组合 `DropdownMenu`、`Tabs`、`Table` 和底部操作区。[MemoryPage.cs](../src/AwA.RamMap/MemoryPage.cs) 定义页签、表头和排序逻辑。切换页签复用最近一次采集，不重新查询 Windows。
 
 ## 标题栏与主题
 
@@ -29,13 +29,18 @@
 
 ## 渲染与性能
 
-使用软件渲染和 `ArcMotionLevel.Reduced`，避免主题切换时捕获整个窗口并逐帧绘制遮罩。表格禁用过渡动画，列定义和占位行保持稳定引用；接入数据后应在快照变化时替换对应行集合。
+使用软件渲染和 `ArcMotionLevel.Reduced`，避免主题切换时捕获整个窗口并逐帧绘制遮罩。表格禁用过渡动画，列定义保持稳定引用，只在成功采集新快照时替换行集合。
 
 评估性能时在相同窗口大小下重复同一操作，分别记录是否打开 DevTools、帧间隔和渲染耗时。AwAUI 按需绘制，空闲时无需持续刷新。请用 Release 原生程序复核实际交互。
 
 ## 数据视图
 
-新增内存视图时，将 Windows 数据采集与 `Build()` 分开，避免在 UI 线程枚举进程。表格及图表优先使用已引入的 Tables 和 Charts。引入反射、动态代码或新依赖后，应重新发布并运行原生程序，不能仅以 `dotnet run` 判断 AOT 兼容性。
+`MainView.Refresh` 在后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs)，完成后由 UI 调度器一次性替换数据。刷新期间不重复发起查询，失败时保留上次结果并显示错误。
+
+- `GetPerformanceInfo` 返回以页为单位的物理内存、缓存、内核池和提交计数。已用量按总量减可用量计算。各指标有重叠，不能对表格逐行求和。
+- `Process.GetProcesses()` 提供工作集和私有提交等计数。工作集包含共享页，私有提交不等于私有物理内存。跳过 PID 0 及读取期间退出的进程。
+- `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。
+- 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
 
 ## 依赖维护
 
