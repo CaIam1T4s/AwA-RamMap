@@ -29,7 +29,7 @@
 
 ## 窗口尺寸与表格
 
-启动尺寸为 1120 × 796，最小尺寸为 560 × 520（逻辑像素）。宽度小于 760 或高度小于 780 时，缩小页签间距、状态栏及表格行高。`UIRoot.LayoutCompleted` 根据内容区实际高度调整进程表虚拟滚动视口。表头文字用于排序，右侧竖线用于拖动列宽。`ResizableColumns` 启用 Arc 原生拖动，当前表格刷新时保留调整；列较多时通过表内横向滚动查看。局部样式使用 Arc 的 `data-slot` 和 `data-col-key`，升级控件库时需复测小窗口布局与拖动命中区。
+启动尺寸为 1120 × 796，最小尺寸为 560 × 520（逻辑像素）。宽度小于 760 或高度小于 796 时，缩小页签间距、状态栏及表格行高。`UIRoot.LayoutCompleted` 根据内容区实际高度调整进程表虚拟滚动视口。表头文字用于排序，右侧竖线用于拖动列宽。`ResizableColumns` 启用 Arc 原生拖动，当前表格刷新时保留调整；列较多时通过表内横向滚动查看。局部样式使用 Arc 的 `data-slot` 和 `data-col-key`，升级控件库时需复测小窗口布局与拖动命中区。
 
 ## 渲染与性能
 
@@ -43,7 +43,7 @@
 
 - `GetPerformanceInfo` 返回以页为单位的物理内存、缓存、内核池和提交计数。已用量按总量减可用量计算。各指标有重叠，不能对表格逐行求和。
 - `Process.GetProcesses()` 提供工作集和私有提交等计数。工作集包含共享页，私有提交不等于私有物理内存。跳过 PID 0 及读取期间退出的进程。
-- `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。
+- `NtQuerySystemInformation(SystemMemoryListInformation)` 使用 Windows 内部布局。返回长度不匹配或查询失败时，省略不可用的页面计数，优先级页报告原因。多次 API 调用不是原子采样，页数可能有少量变化。分布条以 `GetPerformanceInfo` 的已用/可用比例为准，在可用区按备用、已清零、空闲的实际计数比例分色。缺少列表数据时回退到两段显示。
 - 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
 
 ## 依赖维护

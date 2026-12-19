@@ -14,7 +14,8 @@ internal sealed class MainView(Window window) : Component
         .wide-table [data-slot="arc-table-scroller"] > div { min-width: 800px !important; }
         .priority-table [data-slot="arc-table-scroller"] > div { min-width: 660px !important; }
         [data-slot="arc-table-resize-handle"] {
-            width: 8px; height: 18px; align-self: center; border-right: 2px solid #98a7ba; margin-right: 2px;
+            width: 8px; height: 18px; align-self: center; margin-right: 2px;
+            border-right: 2px solid #98a7ba; border-radius: 0 !important;
         }
         [data-slot="arc-table-resize-handle"]:hover { background-color: #6399d9; }
         .dense-table [data-slot="arc-table-row"] [data-col-key] {
@@ -56,7 +57,7 @@ internal sealed class MainView(Window window) : Component
 
     private void UpdateSize(UIRoot root)
     {
-        bool dense = root.ViewportSize.Width < 760 || root.ViewportSize.Height < 780;
+        bool dense = root.ViewportSize.Width < 760 || root.ViewportSize.Height < 796;
         int height = Math.Max(120, (int)(contentArea.Current?.BoundingRect.Height ?? 0) - (dense ? 46 : 54));
         if (compact == dense && (current != MemoryPage.Processes || height == processHeight)) return;
         compact = dense;
@@ -237,7 +238,7 @@ internal sealed class MainView(Window window) : Component
             MotionLevelOverride = ArcMotionLevel.Off,
             Class = (compact ? "dense-table " : "") + current.LayoutClass,
             ResizableColumns = true,
-            EstimatedRowHeight = compact ? 21 : null,
+            EstimatedRowHeight = compact ? 20 : null,
             MaxHeight = current == MemoryPage.Processes ? processHeight : null,
             EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
@@ -263,12 +264,53 @@ internal sealed class MainView(Window window) : Component
                         new Div { Children = [$"可用 {SnapshotTables.MiB(m.PhysicalAvailable * m.PageSize)} MiB"] }
                     ]
                 },
+                Distribution(snapshot.Lists, ratio),
+                table
+            ]
+        };
+    }
+
+    private static Node Distribution(PageLists? lists, double used)
+    {
+        var parts = new List<(string Name, string Color, double Fraction)> { ("已用", "#4784d4", used) };
+        double standby = lists?.Standby.Sum() ?? 0;
+        double available = standby + (lists?.Zeroed ?? 0) + (lists?.Free ?? 0);
+        if (lists is not null && available > 0)
+        {
+            // 两次系统查询并非原子操作。保持总可用量不变，按列表内部比例拆分可用区。
+            double scale = (1 - used) / available;
+            parts.Add(("备用", "#179884", standby * scale));
+            parts.Add(("已清零", "#91cbbc", lists.Zeroed * scale));
+            parts.Add(("空闲", "#e4ae49", lists.Free * scale));
+        }
+        else
+        {
+            parts.Add(("可用", "#65c3ac", 1 - used));
+        }
+
+        return new Div
+        {
+            Style = "margin:4px 0;",
+            Children = [
                 new Div
                 {
-                    Style = $"height:14px;margin:{(compact ? "4px 0" : "8px 0 12px")};background:#65c3ac;overflow:hidden;border-radius:6px;",
-                    Children = [new Div { Style = FormattableString.Invariant($"background:#4784d4;height:100%;width:{ratio * 100:F3}%;") }]
+                    Style = "display:flex;height:14px;overflow:hidden;border-radius:6px;",
+                    Children = [.. parts.Select(part => new Div
+                    {
+                        Style = FormattableString.Invariant($"width:{part.Fraction * 100:F4}%;background:{part.Color};"),
+                        AriaLabel = $"{part.Name} {part.Fraction:P1}"
+                    })]
                 },
-                table
+                new Div
+                {
+                    Class = "text-secondary",
+                    Style = "display:flex;gap:16px;margin-top:2px;font-size:12px;",
+                    Children = [.. parts.Select(part => new Div
+                    {
+                        Style = "display:flex;align-items:center;gap:4px;",
+                        Children = [new Div { Style = $"width:9px;height:9px;border-radius:2px;background:{part.Color};" }, part.Name]
+                    })]
+                }
             ]
         };
     }
