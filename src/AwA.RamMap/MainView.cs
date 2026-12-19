@@ -8,6 +8,21 @@ namespace AwA.RamMap;
 
 internal sealed class MainView(Window window) : Component
 {
+    // Arc 默认给三列以上表格设置 560px 的内部最小宽度。概览可更窄，宽表由表格自身横向滚动。
+    internal static readonly AwAUI.Css.StyleSheet TableStyles = AwAUI.Css.StyleSheet.Parse("""
+        .overview-table [data-slot="arc-table-scroller"] > div { min-width: 0 !important; }
+        .dense-table [data-slot="arc-table-row"] [data-col-key] {
+            padding: 1px 8px !important; font-size: 12px !important; line-height: 16px !important;
+        }
+        .dense-table [data-slot="arc-table-header"] { min-height: 26px !important; }
+        .dense-table [data-slot="arc-table-header"] button {
+            padding: 2px 6px !important; font-size: 12px !important;
+        }
+        """);
+
+    private bool compact;
+    private int processHeight = 560;
+    private readonly Ref<Element> contentArea = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
     private bool refreshing;
@@ -22,13 +37,25 @@ internal sealed class MainView(Window window) : Component
         ArcTheme.Attach(Root!);
         window.NonClientHitTest = HitTest;
         window.StateChanged += UpdateCaption;
+        Root!.LayoutCompleted += UpdateSize;
         Refresh();
     }
 
     protected override void OnUnmount()
     {
+        Root!.LayoutCompleted -= UpdateSize;
         window.StateChanged -= UpdateCaption;
         window.NonClientHitTest = null;
+    }
+
+    private void UpdateSize(UIRoot root)
+    {
+        bool dense = root.ViewportSize.Width < 760 || root.ViewportSize.Height < 780;
+        int height = Math.Max(120, (int)(contentArea.Current?.BoundingRect.Height ?? 0) - (dense ? 46 : 54));
+        if (compact == dense && (current != MemoryPage.Processes || height == processHeight)) return;
+        compact = dense;
+        processHeight = height;
+        InvalidateFromLayout();
     }
 
     private void Refresh()
@@ -63,6 +90,7 @@ internal sealed class MainView(Window window) : Component
         if (showAbout) return "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10";
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
+        if (compact) return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程";
         return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
     }
 
@@ -124,7 +152,7 @@ internal sealed class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface",
-                Style = "display:flex;align-items:center;padding:4px 12px;",
+                Style = compact ? "display:flex;align-items:center;padding:0 4px;" : "display:flex;align-items:center;padding:4px 12px;",
                 Children = [
                     Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !refreshing, OnClick: Refresh),
                         Disabled("open", "打开快照…"), Disabled("save", "保存快照…"),
@@ -152,20 +180,22 @@ internal sealed class MainView(Window window) : Component
                 {
                     Children = [.. MemoryPage.All.Select(page => new TabsTrigger
                     {
+                        Class = compact ? "px-2 py-1 text-xs" : null,
                         Value = page.Name, Disabled = !page.Enabled, Children = [page.Name]
                     })]
                 }]
             },
             new Div
             {
+                Ref = contentArea,
                 Class = "bg-surface border border-border",
-                Style = "flex:1;min-height:0;overflow:auto;margin:8px 16px;border-radius:8px;",
+                Style = $"flex:1;min-width:0;min-height:0;overflow:auto;margin:{(compact ? "4px 6px" : "8px 16px")};border-radius:8px;",
                 Children = [Content()]
             },
             new Div
             {
                 Class = "bg-surface border-t border-border",
-                Style = "display:flex;align-items:center;gap:8px;padding:6px 16px;",
+                Style = $"display:flex;align-items:center;gap:8px;padding:{(compact ? "2px 6px" : "6px 16px")};",
                 Children = [
                     new Div { Class = "text-secondary", Style = "flex:1;", Children = [Status()] },
                     new Button
@@ -199,7 +229,9 @@ internal sealed class MainView(Window window) : Component
             Columns = current.Columns,
             Rows = tables.Rows(current),
             MotionLevelOverride = ArcMotionLevel.Off,
-            MaxHeight = current == MemoryPage.Processes ? 560 : null,
+            Class = $"{(compact ? "dense-table" : "")} {(current == MemoryPage.Overview ? "overview-table" : "")}",
+            EstimatedRowHeight = compact ? 21 : null,
+            MaxHeight = current == MemoryPage.Processes ? processHeight : null,
             EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
             ShowFooter = false,
@@ -214,7 +246,7 @@ internal sealed class MainView(Window window) : Component
         double ratio = (double)used / m.PhysicalTotal;
         return new Div
         {
-            Style = "padding:10px;",
+            Style = compact ? "padding:4px;font-size:12px;" : "padding:10px;",
             Children = [
                 new Div
                 {
@@ -226,7 +258,7 @@ internal sealed class MainView(Window window) : Component
                 },
                 new Div
                 {
-                    Style = "height:14px;margin:8px 0 12px;background:#65c3ac;overflow:hidden;border-radius:6px;",
+                    Style = $"height:14px;margin:{(compact ? "4px 0" : "8px 0 12px")};background:#65c3ac;overflow:hidden;border-radius:6px;",
                     Children = [new Div { Style = FormattableString.Invariant($"background:#4784d4;height:100%;width:{ratio * 100:F3}%;") }]
                 },
                 table

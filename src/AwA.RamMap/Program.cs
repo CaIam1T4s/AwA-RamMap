@@ -50,9 +50,10 @@ public sealed class RamMapApplication : Application
                 Size = new Size(1120, 796)
             })
             {
-                MinWidth = 960,
-                MinHeight = 540
+                MinWidth = 560,
+                MinHeight = 520
             };
+            window.Styles.Add(MainView.TableStyles);
             window.Content = new MainView(window);
             desktop.MainWindow = window;
         }
