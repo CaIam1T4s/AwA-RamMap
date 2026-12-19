@@ -56,6 +56,11 @@ public sealed class RamMapApplication : Application
             // Arc 0.1.17 在当前布局下把空的拖动手柄测量为 8×0，仅补齐命中高度。
             window.Styles.Add(AwAUI.Css.StyleSheet.Parse("""
                 [data-slot="arc-table-resize-handle"] { min-height: 28px; }
+                [data-slot="arc-table-scroller"], [data-slot="arc-table-body"] {
+                    scrollbar-color: var(--arc-text-muted) var(--arc-surface-muted);
+                }
+                [data-slot="arc-title-bar"] { height: 37px; }
+                [data-caption-style="windows"] > button { height: var(--arc-control-sm); }
                 """));
             window.Content = new MainView(window);
             desktop.MainWindow = window;

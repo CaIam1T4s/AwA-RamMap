@@ -23,9 +23,9 @@
 
 ## 标题栏与主题
 
-窗口使用 `WindowDecorations.None` 关闭系统标题栏，仅显示紧凑的 Arc `TitleBar`。非最大化时保留 5 个逻辑像素的边缘缩放区。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
+窗口使用 `WindowDecorations.None` 关闭系统标题栏，仅显示紧凑的 Arc `TitleBar`。非最大化时保留 5 个逻辑像素的边缘缩放区。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。系统按钮跟随 Arc 小号控件高度，标题栏上、下、右侧均保留 4px 内边距，底部操作区使用 6px 内边距。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
 
-应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。
+应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。表格水平、垂直滚动条分别由 Arc 的 `arc-table-scroller` 和 `arc-table-body` 绘制，滑块与轨道使用 `--arc-text-muted` 和 `--arc-surface-muted`，随主题实时切换。
 
 ## 窗口尺寸与表格
 

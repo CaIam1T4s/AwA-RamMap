@@ -114,6 +114,7 @@ internal sealed class MainView(Window window) : Component
             Title = window.Title,
             Icon = ArcIcons.Activity,
             Compact = true,
+            Class = "pr-1",
             IsMaximized = window.IsMaximized,
             OnMinimize = () => window.Minimize(),
             OnMaximizeRestore = () => window.ToggleMaximize(),
@@ -180,7 +181,7 @@ internal sealed class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface border-t border-border",
-                Style = $"display:flex;align-items:center;gap:8px;padding:{(compact ? "2px 6px" : "6px 16px")};",
+                Style = "display:flex;align-items:center;gap:8px;padding:6px;",
                 Children = [
                     new Div { Class = "text-secondary", Style = "flex:1;", Children = [Status()] },
                     new Button
@@ -238,7 +239,7 @@ internal sealed class MainView(Window window) : Component
         return new Div
         {
             Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;" +
-                (compact ? "padding:4px;font-size:12px;" : "padding:10px;"),
+                (compact ? "padding:4px;" : "padding:10px;"),
             Children = [
                 new Div
                 {
