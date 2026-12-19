@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [AwAUI](https://www.nuget.org/packages/AwAUI/0.2.26) | 0.2.26 | UI 树、布局、文本、软件渲染和基础控件 |
 | [AwAUI.Desktop.Windows](https://www.nuget.org/packages/AwAUI.Desktop.Windows/0.2.26) | 0.2.26 | 桌面生命周期、Windows 后端注册与 Win32 窗口 |
+| [AwAUI.DevTools](https://www.nuget.org/packages/AwAUI.DevTools/0.2.26) | 0.2.26 | 仅 Debug，按 F12 打开独立的元素检查窗口 |
 | [AwAUI.Arc](https://www.nuget.org/packages/AwAUI.Arc/0.1.17) | 0.1.17 | 聚合 Core、Primitives、Tables、Charts、Extras，C# 命名空间为 `AwA.Arc` |
 
 ## 窗口与控件
@@ -23,13 +24,14 @@
 
 ## 依赖维护
 
-日常使用 `dotnet restore --locked-mode`。需要升级时，先核对 Arc 依赖的 AwAUI 版本，保持框架和 Windows 宿主同版。若仅需复现当前构建，使用 .NET SDK 10.0.404；有意更新 SDK 或包时执行：
+Debug 使用 [packages.debug.lock.json](../src/AwA.RamMap/packages.debug.lock.json)，Release 使用 `packages.lock.json`。切换配置时必须重新还原，不要跨配置复用 `--no-restore`。日常使用 `dotnet restore --locked-mode`。需要升级时，先核对 Arc 依赖的 AwAUI 版本，保持框架和 Windows 宿主同版。若仅需复现当前构建，使用 .NET SDK 10.0.404；有意更新 SDK 或包时执行：
 
 ```powershell
 dotnet restore --force-evaluate
-git diff -- src/AwA.RamMap/packages.lock.json
-dotnet list src/AwA.RamMap package --include-transitive
 dotnet build --no-restore
+dotnet restore -p:Configuration=Release --force-evaluate
+git diff -- src/AwA.RamMap/packages*.lock.json
+dotnet list src/AwA.RamMap package --include-transitive --no-restore
 dotnet publish src/AwA.RamMap -c Release -r win-x64 --no-restore
 ```
 

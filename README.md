@@ -15,6 +15,8 @@ dotnet restore --locked-mode
 dotnet run --project src/AwA.RamMap --no-restore
 ```
 
+Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可用 `dotnet run --project src/AwA.RamMap -- --devtools` 启动时打开。Release 不引用调试面板。
+
 也可打开 `AwA-RamMap.slnx`。已验证的 SDK 为 `10.0.404`。锁文件包含 SDK 对应的 AOT 工具版本，若其他 SDK 补丁版本导致锁定还原失败，请参阅[依赖维护说明](docs/ui.md#依赖维护)。
 
 ## 发布 Windows x64 原生程序
@@ -22,9 +24,9 @@ dotnet run --project src/AwA.RamMap --no-restore
 另需安装 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。这些工具用于原生链接，项目本身不需要 C++ 代码。
 
 ```powershell
-dotnet publish src/AwA.RamMap -c Release -r win-x64 --no-restore
+dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 ```
 
-先执行上面的还原命令。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
+发布命令会按 Release 锁文件还原。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
 
 [UI 接入、依赖与上游文档](docs/ui.md)

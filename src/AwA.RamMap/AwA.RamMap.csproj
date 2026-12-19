@@ -8,11 +8,16 @@
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetLockFilePath Condition="'$(Configuration)' == 'Debug'">packages.debug.lock.json</NuGetLockFilePath>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="AwAUI" Version="0.2.26" />
     <PackageReference Include="AwAUI.Desktop.Windows" Version="0.2.26" />
     <PackageReference Include="AwAUI.Arc" Version="0.1.17" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="AwAUI.DevTools" Version="0.2.26" PrivateAssets="all" />
   </ItemGroup>
 </Project>

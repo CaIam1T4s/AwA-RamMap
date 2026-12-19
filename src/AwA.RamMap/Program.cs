@@ -3,6 +3,9 @@ using AwAUI;
 using AwAUI.Desktop;
 using AwAUI.Platform;
 using AwAUI.UI;
+#if DEBUG
+using AwAUI.DevTools;
+#endif
 
 namespace AwA.RamMap;
 
@@ -13,6 +16,14 @@ internal static class Program
         .UsePlatformDetect()
         .UseGpuRenderer(false)
         .UseDefaultTextEngine()
+#if DEBUG
+        .ConfigureHost((host, context) =>
+        {
+            var panel = DevToolsPanel.Attach(host, context.Platform, context.Renderer, context.TextEngine);
+            if (args.Contains("--devtools"))
+                panel.Open();
+        })
+#endif
         .Run<RamMapApplication>(args);
 }
 
