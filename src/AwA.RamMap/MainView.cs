@@ -8,7 +8,11 @@ namespace AwA.RamMap;
 
 internal sealed class MainView(Window window) : Component
 {
-    private sealed record Page(string Name, string Description, params string[] Columns);
+    private sealed record Page(string Name, string Description, params string[] Headers)
+    {
+        public TableColumn[] Columns { get; } = Headers.Select((name, index) =>
+            new TableColumn(name, name, AlignRight: index > 0, Sortable: false)).ToArray();
+    }
 
     private static readonly Page[] Pages = [
         new("使用统计", "按内存用途和页面状态汇总", "用途", "总计", "活动", "备用", "已修改", "修改未写回", "转换中", "已清零", "空闲", "损坏"),
@@ -28,6 +32,8 @@ internal sealed class MainView(Window window) : Component
         ("未使用", "#c6cdd6"), ("总计", "transparent")
     ];
 
+    // Arc 按集合引用比较表格属性；窗口状态变化不应重建未变化的单元格。
+    private readonly TableRow[] usageRows = Uses.Select(UsageRow).ToArray();
     private Page current = Pages[0];
     private bool showAbout;
 
@@ -197,7 +203,7 @@ internal sealed class MainView(Window window) : Component
 
     private static TableRow UsageRow((string Name, string Color) use)
     {
-        var cells = Pages[0].Columns.ToDictionary(name => name, name => name == "用途" ? use.Name : "—");
+        var cells = Pages[0].Headers.ToDictionary(name => name, name => name == "用途" ? use.Name : "—");
         var label = new Div
         {
             Style = "display:flex;align-items:center;gap:6px;",
@@ -212,8 +218,9 @@ internal sealed class MainView(Window window) : Component
     private Table Details() => new()
     {
         Key = current.Name,
-        Columns = current.Columns.Select((name, index) => new TableColumn(name, name, AlignRight: index > 0, Sortable: false)).ToArray(),
-        Rows = current == Pages[0] ? Uses.Select(UsageRow).ToArray() : [],
+        Columns = current.Columns,
+        Rows = current == Pages[0] ? usageRows : [],
+        MotionLevelOverride = ArcMotionLevel.Off,
         EmptyText = "尚未采集数据",
         ShowFooter = false,
         Density = TableDensity.Compact,

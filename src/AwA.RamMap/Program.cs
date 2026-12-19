@@ -15,7 +15,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args) => AwAppBuilder.Create()
         .UsePlatformDetect()
-        .UseGpuRenderer(false)
+        .UseSoftwareRenderer()
         .UseDefaultTextEngine()
 #if DEBUG
         .ConfigureHost((host, context) =>
@@ -35,7 +35,8 @@ public sealed class RamMapApplication : Application
         ArcControls.Register();
         ArcTheme.Register();
         ArcTheme.Apply(theme => theme.Light().Compact().Accent("#2166b1")
-            .HalfCorners());
+            .HalfCorners()
+            .Motion(ArcMotionLevel.Reduced));
     }
 
     public override void OnFrameworkInitializationCompleted()
