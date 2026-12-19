@@ -4,14 +4,22 @@ using AwA.Arc;
 namespace AwA.RamMap;
 
 // 只生成表格数据，不在采集线程创建 UI 节点。
-internal sealed class MemoryPage(string name, params string[] headers)
+internal sealed class MemoryPage(string name, params (string Header, int Width)[] fields)
 {
     public string Name { get; } = name;
-    public bool Enabled => headers.Length > 0;
-    public string LayoutClass => this == Overview ? "overview-table" : this == Priority ? "priority-table" : "wide-table";
-    public TableColumn[] Columns { get; } = headers.Select((header, index) =>
-        new TableColumn(header, header, AlignRight: index > 0, Sortable: true,
-            MinWidth: header == "PID" ? 76 : 106, Comparer: Compare)).ToArray();
+    public bool Enabled => fields.Length > 0;
+
+    // 表头与表体分属不同滚动容器，不能分别按可用空间做 flex 等分。
+    public TableColumn[] CreateColumns(int availableWidth)
+    {
+        int spare = Math.Max(0, availableWidth - fields.Sum(field => field.Width));
+        return fields.Select((field, index) =>
+        {
+            int width = field.Width + spare / fields.Length + (index < spare % fields.Length ? 1 : 0);
+            return new TableColumn(field.Header, field.Header, AlignRight: index > 0, Sortable: true,
+                Width: $"{width}px", MinWidth: field.Header == "PID" ? 66 : 86, Comparer: Compare);
+        }).ToArray();
+    }
 
     private static int Compare(string a, string b)
     {
@@ -25,12 +33,16 @@ internal sealed class MemoryPage(string name, params string[] headers)
     }
 
     public TableRow Row(string id, params string[] values) =>
-        new(id, headers.Zip(values).ToDictionary(pair => pair.First, pair => pair.Second));
+        new(id, fields.Zip(values).ToDictionary(pair => pair.First.Header, pair => pair.Second));
 
-    public static readonly MemoryPage Overview = new("使用统计", "内存指标", "大小 (MiB)", "页数");
-    public static readonly MemoryPage Processes = new("进程", "进程名称", "PID", "工作集 (MiB)", "私有提交 (MiB)", "峰值工作集 (MiB)");
-    public static readonly MemoryPage Priority = new("优先级摘要", "优先级", "备用 (MiB)", "备用页数", "累计重新分配页数");
-    public static readonly MemoryPage Ranges = new("物理范围", "起始地址", "结束地址（含）", "大小 (MiB)", "页数");
+    public static readonly MemoryPage Overview = new("使用统计",
+        ("内存指标", 182), ("大小 (MiB)", 162), ("页数", 138));
+    public static readonly MemoryPage Processes = new("进程",
+        ("进程名称", 220), ("PID", 96), ("工作集 (MiB)", 168), ("私有提交 (MiB)", 186), ("峰值工作集 (MiB)", 208));
+    public static readonly MemoryPage Priority = new("优先级摘要",
+        ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
+    public static readonly MemoryPage Ranges = new("物理范围",
+        ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
     public static readonly MemoryPage[] All = [
         Overview, Processes, Priority, new("物理页"), Ranges, new("文件摘要"), new("文件详细信息")
     ];

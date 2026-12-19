@@ -8,14 +8,10 @@ namespace AwA.RamMap;
 
 internal sealed class MainView(Window window) : Component
 {
-    // Arc 默认给三列以上表格设置 560px 的内部最小宽度。概览可更窄，宽表由表格自身横向滚动。
     internal static readonly AwAUI.Css.StyleSheet TableStyles = AwAUI.Css.StyleSheet.Parse("""
-        .overview-table [data-slot="arc-table-scroller"] > div { min-width: 0 !important; }
-        .wide-table [data-slot="arc-table-scroller"] > div { min-width: 800px !important; }
-        .priority-table [data-slot="arc-table-scroller"] > div { min-width: 660px !important; }
         [data-slot="arc-table-resize-handle"] {
-            width: 8px; height: 18px; align-self: center; margin-right: 2px;
-            border-right: 2px solid #98a7ba; border-radius: 0 !important;
+            width: 12px !important; align-self: stretch !important; margin: 0 !important;
+            border-right: 2px solid #98a7ba; border-radius: 0 !important; cursor: col-resize;
         }
         [data-slot="arc-table-resize-handle"]:hover { background-color: #6399d9; }
         .dense-table [data-slot="arc-table-row"] [data-col-key] {
@@ -28,8 +24,7 @@ internal sealed class MainView(Window window) : Component
         """);
 
     private bool compact;
-    private int processHeight = 560;
-    private readonly Ref<Element> contentArea = new();
+    private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
     private bool refreshing;
@@ -58,10 +53,9 @@ internal sealed class MainView(Window window) : Component
     private void UpdateSize(UIRoot root)
     {
         bool dense = root.ViewportSize.Width < 760 || root.ViewportSize.Height < 796;
-        int height = Math.Max(120, (int)(contentArea.Current?.BoundingRect.Height ?? 0) - (dense ? 46 : 54));
-        if (compact == dense && (current != MemoryPage.Processes || height == processHeight)) return;
+        bool changed = viewport.Measure(current, dense);
+        if (compact == dense && !changed) return;
         compact = dense;
-        processHeight = height;
         InvalidateFromLayout();
     }
 
@@ -194,9 +188,8 @@ internal sealed class MainView(Window window) : Component
             },
             new Div
             {
-                Ref = contentArea,
                 Class = "bg-surface border border-border",
-                Style = $"flex:1;min-width:0;min-height:0;overflow:auto;margin:{(compact ? "4px 6px" : "8px 16px")};border-radius:8px;",
+                Style = $"display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;margin:{(compact ? "4px 6px" : "8px 16px")};border-radius:8px;",
                 Children = [Content()]
             },
             new Div
@@ -230,22 +223,29 @@ internal sealed class MainView(Window window) : Component
     {
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
-        var table = new Table
+        var grid = new Table
         {
             Key = current.Name,
-            Columns = current.Columns,
+            Columns = viewport.ColumnsFor(current),
             Rows = tables.Rows(current),
             MotionLevelOverride = ArcMotionLevel.Off,
-            Class = (compact ? "dense-table " : "") + current.LayoutClass,
+            Class = compact ? "dense-table" : null,
             ResizableColumns = true,
             EstimatedRowHeight = compact ? 20 : null,
-            MaxHeight = current == MemoryPage.Processes ? processHeight : null,
+            MaxHeight = viewport.BodyHeight,
+            StickyHeader = true,
             EmptyText = current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
             ShowFooter = false,
             Density = TableDensity.Compact,
             Striped = true,
             Bordered = true
+        };
+        var table = new Div
+        {
+            Ref = viewport.Container,
+            Style = "flex:1;min-width:0;min-height:0;overflow:hidden;",
+            Children = [grid]
         };
         if (current != MemoryPage.Overview) return table;
 
@@ -254,7 +254,8 @@ internal sealed class MainView(Window window) : Component
         double ratio = (double)used / m.PhysicalTotal;
         return new Div
         {
-            Style = compact ? "padding:4px;font-size:12px;" : "padding:10px;",
+            Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;" +
+                (compact ? "padding:4px;font-size:12px;" : "padding:10px;"),
             Children = [
                 new Div
                 {
