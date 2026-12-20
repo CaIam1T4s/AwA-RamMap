@@ -5,3 +5,10 @@ obj/
 *.user
 *.suo
 artifacts/
+
+# 本地 Sysinternals RAMMap 参考包及解压文件
+/RAMMap.zip
+/RAMMap.exe
+/RAMMap64.exe
+/RAMMap64a.exe
+/Eula.txt
