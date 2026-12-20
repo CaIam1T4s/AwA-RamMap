@@ -9,7 +9,7 @@ internal sealed partial class MainView
 {
     private bool showUsage;
     private int batch;
-    private string targetBatch = "1";
+    private double targetBatch = 1;
     private TableRow[] pageRows = [];
     private MemoryPage GridPage => current == MemoryPage.Overview && showUsage ? MemoryPage.Usage : current;
 
@@ -19,27 +19,32 @@ internal sealed partial class MainView
     private void SetBatch(int index)
     {
         batch = index;
-        targetBatch = (index + 1).ToString();
+        targetBatch = index + 1;
         pageRows = tables?.PageRows(index) ?? [];
     }
 
-    private Button UsageToggle() => new()
+    private static readonly SegmentedOption[] UsageOptions = [new("overview", "常规指标"), new("usage", "用途统计")];
+
+    private SegmentedControl UsageToggle() => new()
     {
-        Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
-        Children = [showUsage ? "查看常规指标" : "查看用途统计"],
-        OnClick = _ => { showUsage = !showUsage; Invalidate(); }
+        Size = ControlSize.Small,
+        Options = UsageOptions,
+        Value = showUsage ? "usage" : "overview",
+        ValueChanged = value => { showUsage = value == "usage"; Invalidate(); }
     };
+
+    // Arc 导航使用从 1 开始的组号，采集层使用从 0 开始的索引。
+    private void GoToBatch(int number)
+    {
+        if (tables is null || number < 1 || number > tables.BatchCount) return;
+        SetBatch(number - 1);
+        Invalidate();
+    }
 
     private Node PageContent(Div table)
     {
         int count = tables!.BatchCount;
-        bool valid = int.TryParse(targetBatch, out int target) && target >= 1 && target <= count;
-        Button navigate(string title, int index) => new()
-        {
-            Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
-            Disabled = index < 0 || index >= count || index == batch,
-            Children = [title], OnClick = _ => { SetBatch(index); Invalidate(); }
-        };
+        bool valid = double.IsInteger(targetBatch) && targetBatch >= 1 && targetBatch <= count;
         return new Div
         {
             Style = "display:flex;flex-direction:column;flex:1;min-height:0;",
@@ -63,7 +68,7 @@ internal sealed partial class MainView
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",
-                            Children = [count == 0 ? "采集后可查看用途与页面状态交叉表。" : $"共 {tables.Snapshot.PageMap!.Count:N0} 个物理页"]
+                            Children = [count == 0 ? "采集后可查看用途与页面状态交叉表。" : $"共 {tables.Snapshot.PageMap!.Count:N0} 个物理页 · 组内排序"]
                         }
                     ]
                 },
@@ -72,18 +77,27 @@ internal sealed partial class MainView
                 {
                     Style = "display:flex;align-items:center;justify-content:flex-end;flex-shrink:0;padding:6px;gap:6px;",
                     Children = [
-                        new Div { Class = "text-secondary", Children = [$"第 {batch + 1} / {count} 组 · 组内排序"] },
-                        navigate("上一组", batch - 1), navigate("下一组", batch + 1),
+                        new Pagination
+                        {
+                            Page = batch + 1, TotalPages = count, SiblingCount = 0,
+                            PageChanged = GoToBatch
+                        },
                         new Div
                         {
-                            Style = "width:80px;",
-                            Children = [new AwA.Arc.Input
+                            Style = "width:80px;flex-shrink:0;",
+                            Children = [new NumberField
                             {
-                                Size = ControlSize.Small, Value = targetBatch,
+                                Size = ControlSize.Small, ShowSteppers = false,
+                                Min = 1, Max = count, Step = 1, Value = targetBatch,
                                 ValueChanged = value => { targetBatch = value; Invalidate(); }
                             }]
                         },
-                        navigate("跳转", valid ? target - 1 : -1)
+                        new Button
+                        {
+                            Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
+                            Disabled = !valid || targetBatch == batch + 1,
+                            Children = ["跳转"], OnClick = _ => GoToBatch((int)targetBatch)
+                        }
                     ]
                 }
             ]

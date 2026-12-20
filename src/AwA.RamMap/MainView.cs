@@ -246,9 +246,8 @@ internal sealed partial class MainView(Window window) : Component
             },
             new Div
             {
-                Class = "bg-surface border border-border",
-                Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;margin:8px 16px;border-radius:8px;",
-                Children = [Content()]
+                Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;margin:8px 16px;",
+                Children = [new Card { Class = "flex-1 min-w-0 min-h-0 overflow-hidden", Children = [Content()] }]
             },
             new Div
             {
@@ -288,30 +287,18 @@ internal sealed partial class MainView(Window window) : Component
     {
         Style = "flex:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;",
         Children = [
-            new Div
-            {
-                Class = "text-secondary text-xs",
-                Children = [$"{matches} / {total}"]
-            },
+            new Badge { Children = [$"{matches} / {total}"] },
             new Div
             {
                 Style = "width:190px;flex-shrink:0;",
-                Children = [new AwA.Arc.Input
+                Children = [new SearchField
                 {
+                    Key = hint,
                     Size = ControlSize.Small,
                     Value = query,
                     ValueChanged = setQuery,
-                    Placeholder = hint,
-                    Leading = new Svg(ArcIcons.Search) { Width = 14, Height = 14 }
+                    Placeholder = hint
                 }]
-            },
-            new Button
-            {
-                Size = ControlSize.Small,
-                Variant = ButtonVariant.Ghost,
-                Disabled = query.Length == 0,
-                OnClick = _ => setQuery(string.Empty),
-                Children = ["重置"]
             }
         ]
     };
