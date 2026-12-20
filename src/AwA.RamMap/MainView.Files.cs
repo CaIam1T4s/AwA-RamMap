@@ -15,7 +15,6 @@ internal sealed partial class MainView
     private void SwitchPage(MemoryPage page)
     {
         current = page;
-        if (tables is not null) error = null;
         if (current.IsFilePage && snapshotName is null && tables?.Snapshot.WorkingSets is null && !busy)
             Refresh();
         else

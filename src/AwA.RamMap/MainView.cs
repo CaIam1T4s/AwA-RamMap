@@ -12,11 +12,9 @@ internal sealed partial class MainView(Window window) : Component
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
     private enum Operation { Refresh, Open, Save, CapturePages }
-    private bool busy => progress is not null;
-    private string? progress;
+    private bool busy;
     private readonly ToastStore notifications = new();
     private string? snapshotName;
-    private string? error;
     private bool showAbout;
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -57,14 +55,16 @@ internal sealed partial class MainView(Window window) : Component
         bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
         if (action == Operation.CapturePages && snapshotName is not null) return;
-        error = null;
-        notifications.Clear();
+        busy = true;
         string label = cleanup is null ? action switch
         {
             Operation.Open => "打开快照", Operation.Save => "保存快照",
             Operation.CapturePages => "采集物理页", _ => "刷新"
         } : $"清空{cleanup.Name}";
-        progress = $"正在{label}…";
+        var progress = notifications.Show(new ToastOptions
+        {
+            Title = $"正在{label}…", DurationMs = 0, Dismissible = false
+        });
         Invalidate();
 
         SnapshotTables? next = null;
@@ -136,16 +136,16 @@ internal sealed partial class MainView(Window window) : Component
                 showUsage = next.Snapshot.PageMap is not null;
                 SetBatch(0);
             }
-            progress = null;
-            error = failure;
+            busy = false;
+            notifications.Dismiss(progress);
             if (success is not null) notifications.Show(success, tone: ToastTone.Success);
+            if (failure is not null) notifications.Show(failure, tone: ToastTone.Danger, durationMs: 0);
             Invalidate();
         });
     }
 
     private string Status()
     {
-        if (progress is not null) return progress;
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
         if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
@@ -250,11 +250,6 @@ internal sealed partial class MainView(Window window) : Component
             {
                 Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;margin:8px 16px;",
                 Children = [new Card { Class = "flex-1 min-w-0 min-h-0 overflow-hidden", Children = [Content()] }]
-            },
-            error is null ? new Div() : new Alert
-            {
-                Tone = AlertTone.Danger, Description = error, Dismissible = true,
-                OnDismiss = () => { error = null; Invalidate(); }
             },
             new Div
             {
