@@ -268,7 +268,7 @@ internal sealed partial class MainView(Window window) : Component
                     }
                 ]
             },
-            new ToastStack { Store = notifications, Position = ToastPosition.TopRight },
+            new ToastStack { Store = notifications, Position = ToastPosition.BottomRight },
             AboutDialog(),
             CleanupDialog()
         ]

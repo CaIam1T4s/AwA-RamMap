@@ -45,7 +45,7 @@
 
 ## 数据视图
 
-`MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用 `ToastStack`，不覆盖底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
+`MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
 
 [SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 通过 `System.Text.Json` 源生成读写带版本号的 `.awaram` 文件，上限 16 MiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
