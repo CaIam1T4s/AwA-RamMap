@@ -12,9 +12,11 @@ internal sealed partial class MainView(Window window) : Component
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
     private enum Operation { Refresh, Open, Save, CapturePages }
-    private bool busy;
+    private bool busy => progress is not null;
+    private string? progress;
+    private readonly ToastStore notifications = new();
     private string? snapshotName;
-    private string? message;
+    private string? error;
     private bool showAbout;
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -55,19 +57,20 @@ internal sealed partial class MainView(Window window) : Component
         bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
         if (action == Operation.CapturePages && snapshotName is not null) return;
-        busy = true;
-        showAbout = false;
+        error = null;
+        notifications.Clear();
         string label = cleanup is null ? action switch
         {
             Operation.Open => "打开快照", Operation.Save => "保存快照",
             Operation.CapturePages => "采集物理页", _ => "刷新"
         } : $"清空{cleanup.Name}";
-        message = $"正在{label}…";
+        progress = $"正在{label}…";
         Invalidate();
 
         SnapshotTables? next = null;
         string? source = null;
-        string? result = null;
+        string? success = null;
+        string? failure = null;
         try
         {
             if (action is Operation.Refresh or Operation.CapturePages)
@@ -75,7 +78,7 @@ internal sealed partial class MainView(Window window) : Component
                 if (cleanup is not null)
                 {
                     await Task.Run(() => MemoryCleanup.Execute(cleanup.Command));
-                    result = $"已执行：{label}";
+                    success = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
                 next = await Task.Run(() =>
@@ -102,7 +105,7 @@ internal sealed partial class MainView(Window window) : Component
                     if (file is not null)
                     {
                         await Task.Run(() => SnapshotFile.Save(file.Path, previous));
-                        result = $"已保存快照：{file.Name}";
+                        success = $"已保存快照：{file.Name}";
                     }
                 }
                 else
@@ -118,7 +121,7 @@ internal sealed partial class MainView(Window window) : Component
         }
         catch (Exception ex)
         {
-            result = $"{label}失败：{ex.Message}";
+            failure = $"{label}失败：{ex.Message}";
         }
 
         dispatcher.Post(() =>
@@ -133,16 +136,16 @@ internal sealed partial class MainView(Window window) : Component
                 showUsage = next.Snapshot.PageMap is not null;
                 SetBatch(0);
             }
-            message = result;
-            busy = false;
+            progress = null;
+            error = failure;
+            if (success is not null) notifications.Show(success, tone: ToastTone.Success);
             Invalidate();
         });
     }
 
     private string Status()
     {
-        if (message is not null) return message;
-        if (showAbout) return "AwA-RamMap  ·  Windows 内存分析工具  ·  AwAUI + Arc / .NET 10";
+        if (progress is not null) return progress;
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
         if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
@@ -218,7 +221,6 @@ internal sealed partial class MainView(Window window) : Component
                     CleanupMenu(),
                     Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
                     {
-                        if (!busy) message = null;
                         showAbout = true;
                         Invalidate();
                     })),
@@ -249,6 +251,11 @@ internal sealed partial class MainView(Window window) : Component
                 Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;margin:8px 16px;",
                 Children = [new Card { Class = "flex-1 min-w-0 min-h-0 overflow-hidden", Children = [Content()] }]
             },
+            error is null ? new Div() : new Alert
+            {
+                Tone = AlertTone.Danger, Description = error, Dismissible = true,
+                OnDismiss = () => { error = null; Invalidate(); }
+            },
             new Div
             {
                 Class = "bg-surface border-t border-border",
@@ -260,13 +267,33 @@ internal sealed partial class MainView(Window window) : Component
                         Size = ControlSize.Small,
                         Variant = ButtonVariant.Secondary,
                         Disabled = busy,
+                        IsLoading = busy,
                         OnClick = _ => Refresh(),
                         Children = [new Svg(ArcIcons.RefreshCw) { Width = 14, Height = 14 }, snapshotName is null ? "刷新" : "返回实时"]
                     }
                 ]
             },
+            new ToastStack { Store = notifications, Position = ToastPosition.TopRight },
+            AboutDialog(),
             CleanupDialog()
         ]
+    };
+
+    private Dialog AboutDialog() => new()
+    {
+        Open = showAbout,
+        OpenChanged = open => { showAbout = open; Invalidate(); },
+        Children = [new DialogContent
+        {
+            CloseLabel = "关闭",
+            Children = [new DialogHeader
+            {
+                Children = [
+                    new DialogTitle { Children = ["关于 AwA-RamMap"] },
+                    new DialogDescription { Children = ["Windows 内存分析工具 · AwAUI + Arc / .NET 10"] }
+                ]
+            }]
+        }]
     };
 
     private static DropdownMenu Menu(string title, params ArcMenuItem[] items) => new()
