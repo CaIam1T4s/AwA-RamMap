@@ -7,9 +7,9 @@ namespace AwA.RamMap;
 internal sealed class TableViewport
 {
     private const int Border = 2;
-    private const int ThinGutter = 8; // AwAUI 0.2.26 的 scrollbar-width: thin
-    private ScrollController? bodyScroll;
-    private ScrollController? headerScroll;
+    private IDisposable? scrollBinding;
+    private Element? boundHeader;
+    private Element? boundBody;
 
     public Ref<Element> Container { get; } = new();
     public int BodyHeight { get; private set; } = 300;
@@ -48,11 +48,7 @@ internal sealed class TableViewport
 
         var body = strip.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-body");
         if (body is null) return false;
-        // 表体保持视口宽度，只有行内容可以超宽，纵向滑块始终在可见区域右侧。
-        SetMinimum(strip, "0px");
-        // 表头和表体共用稳定的细滚动槽，按实际视口分配宽度，避免出现滚动条时重新分列。
-        int width = (int)bounds.Width - Border - ThinGutter;
-        if (width <= 0) return false;
+        int width = (int)bounds.Width - Border;
         bool changed = FitColumns(columns, width);
         double required = 0;
         for (int i = 0; i < columns.Length; i++)
@@ -61,37 +57,36 @@ internal sealed class TableViewport
             bool flexible = cell.HasClass("flex-1") && cell.GetStyleOverride("width") is null;
             required += flexible ? columns[i].MinWidth ?? 0 : cell.BoundingRect.Width;
         }
-        // 收窄列后及时去掉横向滚动槽，避免两个方向的 auto 溢出相互触发。
-        string overflow = required > width ? "auto" : "hidden";
-        if (body.GetStyleOverride("overflow-x") != overflow) body.SetStyleOverride("overflow-x", overflow);
+        // 只让行超宽，让表体自身的纵向滚动条停在可见区域右侧。
+        SetMinimum(strip, "0px");
         string? minimum = required > width ? $"{Math.Ceiling(required)}px" : null;
-        foreach (var row in body.ElementChildren)
-            SetMinimum(row, minimum);
-
-        if (bodyScroll != body.ScrollController || headerScroll != header.ScrollController)
-        {
-            Detach();
-            bodyScroll = body.ScrollController;
-            headerScroll = header.ScrollController;
-            bodyScroll.Scrolled += SyncHeader;
-        }
-        SyncHeader();
+        foreach (var row in body.ElementChildren) SetMinimum(row, minimum);
+        BindScroll(header, body);
         int height = Math.Max(100, (int)(bounds.Height - header.BoundingRect.Height) - Border);
         if (height == BodyHeight) return changed;
         BodyHeight = height;
         return true;
     }
 
-    public void Detach()
+    private void BindScroll(Element header, Element body)
     {
-        if (bodyScroll is not null) bodyScroll.Scrolled -= SyncHeader;
-        bodyScroll = headerScroll = null;
+        if (boundHeader == header && boundBody == body) return;
+        Detach();
+        boundHeader = header;
+        boundBody = body;
+        // Scrolled 在帧末才派发，改用 AwAUI 的响应式偏移，在绘制前跟随同一帧的滚动。
+        scrollBinding = Reactive.Effect(() =>
+        {
+            double x = body.ScrollController.ReactiveOffsetX;
+            if (header.ScrollController.OffsetX != x) header.ScrollController.JumpTo(x, 0);
+        });
     }
 
-    private void SyncHeader(ScrollEvent? _ = null)
+    public void Detach()
     {
-        if (bodyScroll is not null && headerScroll is not null && headerScroll.OffsetX != bodyScroll.OffsetX)
-            headerScroll.JumpTo(bodyScroll.OffsetX, 0);
+        scrollBinding?.Dispose();
+        scrollBinding = null;
+        boundHeader = boundBody = null;
     }
 
     private static void SetMinimum(Element element, string? value)
