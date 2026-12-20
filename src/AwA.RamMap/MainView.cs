@@ -134,6 +134,7 @@ internal sealed partial class MainView(Window window) : Component
                 snapshotName = source;
                 UpdateFileRows();
                 showUsage = next.Snapshot.PageMap is not null;
+                selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
                 SetBatch(0);
             }
             busy = false;
@@ -224,7 +225,8 @@ internal sealed partial class MainView(Window window) : Component
                         showAbout = true;
                         Invalidate();
                     })),
-                    current == MemoryPage.Overview && tables?.Snapshot.PageMap is not null ? UsageToggle()
+                    current == MemoryPage.Pages && selection is not null ? PageFilters(selection)
+                        : current == MemoryPage.Overview && tables?.Snapshot.PageMap is not null ? UsageToggle()
                         : current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
                         filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",

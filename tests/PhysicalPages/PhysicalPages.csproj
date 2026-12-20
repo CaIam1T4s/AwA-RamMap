@@ -11,6 +11,6 @@
     <Compile Include="../../src/AwA.RamMap/MemorySnapshot.cs;../../src/AwA.RamMap/FileWorkingSets.cs" />
     <Compile Include="../../src/AwA.RamMap/PhysicalPages.cs;../../src/AwA.RamMap/PhysicalPageMap.cs" />
     <Compile Include="../../src/AwA.RamMap/PageOwners.cs;../../src/AwA.RamMap/MemoryPrivileges.cs" />
-    <Compile Include="../../src/AwA.RamMap/SnapshotFile.cs" />
+    <Compile Include="../../src/AwA.RamMap/SnapshotFile.cs;../../src/AwA.RamMap/PageSelection.cs" />
   </ItemGroup>
 </Project>

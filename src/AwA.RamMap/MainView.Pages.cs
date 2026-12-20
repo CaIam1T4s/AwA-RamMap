@@ -11,16 +11,76 @@ internal sealed partial class MainView
     private int batch;
     private double targetBatch = 1;
     private TableRow[] pageRows = [];
+    private PageSelection? selection;
     private MemoryPage GridPage => current == MemoryPage.Overview && showUsage ? MemoryPage.Usage : current;
 
-    private string PageHint() => snapshotName is not null ? "此快照不含物理页数据。"
+    private string PageHint() => selection is not null ? "没有匹配的物理页。"
+        : snapshotName is not null ? "此快照不含物理页数据。"
         : busy ? "正在采集…" : "需管理员权限。仅手动采集时临时启用分析与调试权限。";
 
     private void SetBatch(int index)
     {
         batch = index;
         targetBatch = index + 1;
-        pageRows = tables?.PageRows(index) ?? [];
+        pageRows = selection is null ? [] : tables!.PageRows(selection, index);
+    }
+
+    private static SelectOption[] FilterOptions(string all, string[] labels) =>
+        [new("-1", all), .. labels.Select((label, i) => new SelectOption(i.ToString(), label))];
+
+    private static readonly SelectOption[] UseOptions = FilterOptions("全部用途", PhysicalPages.Uses);
+    private static readonly SelectOption[] StateOptions = FilterOptions("全部状态", PhysicalPages.States);
+
+    private Div PageFilters(PageSelection currentSelection)
+    {
+        Div filter(SelectOption[] options, int selected, Action<int> change) => new()
+        {
+            Style = "width:144px;flex-shrink:0;",
+            Children = [new Select
+            {
+                Size = ControlSize.Small, Options = options, Disabled = busy,
+                Value = selected.ToString(), ValueChanged = value => change(int.Parse(value))
+            }]
+        };
+        return new Div
+        {
+            Style = "display:flex;gap:8px;margin-left:auto;",
+            Children = [
+                filter(UseOptions, currentSelection.Use, use => _ = FilterPagesAsync(use, currentSelection.State)),
+                filter(StateOptions, currentSelection.State, state => _ = FilterPagesAsync(currentSelection.Use, state))
+            ]
+        };
+    }
+
+    private async Task FilterPagesAsync(int use, int state)
+    {
+        if (busy || tables?.Snapshot.PageMap is not { } pages || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        busy = true;
+        Invalidate();
+        PageSelection filtered;
+        try
+        {
+            filtered = await Task.Run(() => new PageSelection(pages, use, state));
+        }
+        catch (Exception ex)
+        {
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted) return;
+                busy = false;
+                notifications.Show($"筛选物理页失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+                Invalidate();
+            });
+            return;
+        }
+        dispatcher.Post(() =>
+        {
+            if (!IsMounted) return;
+            selection = filtered;
+            SetBatch(0);
+            busy = false;
+            Invalidate();
+        });
     }
 
     private static readonly SegmentedOption[] UsageOptions = [new("overview", "常规指标"), new("usage", "用途统计")];
@@ -36,14 +96,14 @@ internal sealed partial class MainView
     // Arc 导航使用从 1 开始的组号，采集层使用从 0 开始的索引。
     private void GoToBatch(int number)
     {
-        if (tables is null || number < 1 || number > tables.BatchCount) return;
+        if (selection is null || number < 1 || number > selection.BatchCount) return;
         SetBatch(number - 1);
         Invalidate();
     }
 
     private Node PageContent(Div table)
     {
-        int count = tables!.BatchCount;
+        int count = selection?.BatchCount ?? 0;
         bool valid = double.IsInteger(targetBatch) && targetBatch >= 1 && targetBatch <= count;
         return new Div
         {
@@ -59,7 +119,7 @@ internal sealed partial class MainView
                             Disabled = busy || snapshotName is not null,
                             Children = ["采集物理页"], OnClick = e => _ = RunAsync(Operation.CapturePages)
                         },
-                        count == 0 ? new Div() : new Button
+                        selection is null ? new Div() : new Button
                         {
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
                             Children = ["用途统计"],
@@ -68,7 +128,8 @@ internal sealed partial class MainView
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",
-                            Children = [count == 0 ? "采集后可查看用途与页面状态交叉表。" : $"共 {tables.Snapshot.PageMap!.Count:N0} 个物理页 · 组内排序"]
+                            Children = [selection is null ? "采集后可查看用途与页面状态交叉表。"
+                                : $"{selection.Count:N0} / {tables!.Snapshot.PageMap!.Count:N0} 页 · 组内排序"]
                         }
                     ]
                 },

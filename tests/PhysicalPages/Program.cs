@@ -12,6 +12,23 @@ static void Reject(Action action)
     throw new InvalidOperationException("错误接受了无效页数据。");
 }
 
+var flags = Enumerable.Range(0, 4099).Select(i => (byte)(i is >= 512 and < 3584 ? 0x10
+    : i % 3 == 0 ? 0x21 : i % 3 == 1 ? 0x61 : 0x60)).ToArray();
+var sparse = new PhysicalPageMap(flags, null);
+PhysicalRange[] ranges = [new(0, 512 * 4096), new(8192 * 4096, 3587 * 4096)];
+foreach (int use in new[] { -1, 0, 1, 16 })
+foreach (int state in new[] { -1, 1, 2, 6 })
+{
+    var selection = new PageSelection(sparse, use, state);
+    var expected = Enumerable.Range(0, flags.Length)
+        .Where(i => (use < 0 || PhysicalPages.Use(flags[i]) == use) && (state < 0 || PhysicalPages.State(flags[i]) == state))
+        .Select(i => (i, (ulong)(i < 512 ? i : i + 7680) * 4096)).ToArray();
+    Check(selection.Count == expected.Length, "全局筛选数量错误。");
+    for (int batch = 0; batch <= selection.BatchCount; batch++)
+        Check(selection.ReadBatch(batch, ranges).SequenceEqual(expected.Skip(batch * 256).Take(256)),
+            "跨空洞、零命中或分页边界筛选错误。");
+}
+
 var map = new PhysicalPageMap(new byte[5], new byte[5 * PhysicalPageMap.DetailBytes]);
 var snapshot = new MemorySnapshot(DateTime.Now, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 },
     null, [new ProcessMemory("sample", 900, 4096, 4096, 4096, SessionId: 0)], [new(0, 8192), new(65536, 12288)], null)

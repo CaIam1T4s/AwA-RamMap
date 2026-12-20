@@ -64,7 +64,7 @@
 
 `.awaram` 保留 `CompressedPages`，增加可选的 `CompressedPageDetails`。两个 Brotli 块分别按物理范围校验解码长度，上限为 64 MiB 和 192 MiB。仅有分类的旧快照仍可查看。可运行 [离线测试](../tests/PhysicalPages/Program.cs) 检查进程与文件归属、优先级、旧数据兼容性和无效索引拒绝逻辑。
 
-[SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页列表只创建当前 256 条表格行，地址按物理范围分段计算，跳过地址空洞。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，普通刷新后不再显示旧物理页。
+[SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页的两个 Arc `Select` 分别筛选用途和状态，条件同时生效。[PageSelection.cs](../src/AwA.RamMap/PageSelection.cs) 在后台按每 512 页记录累计匹配数，256 GiB 的索引最多占 512 KiB，未筛选时不建索引。翻页时二分定位命中块，只创建当前组最多 256 条表格行。物理地址按原始页索引和物理范围分段计算，跳过地址空洞。更换数据源后重置筛选，保存快照不裁剪原始数据。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，普通刷新后不再显示旧物理页。
 
 ## 文件映射工作集
 
