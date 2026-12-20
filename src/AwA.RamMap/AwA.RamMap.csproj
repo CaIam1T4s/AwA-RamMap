@@ -9,18 +9,7 @@
     <OptimizationPreference>Size</OptimizationPreference>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetLockFilePath Condition="'$(Configuration)' == 'Debug'">packages.debug.lock.json</NuGetLockFilePath>
-  </PropertyGroup>
-
-  <!-- Debug 默认请求提升；Release 仅在显式构建管理员版时请求提升。 -->
-  <PropertyGroup>
-    <AdminBuild Condition="'$(Configuration)' == 'Debug' and '$(AdminBuild)' == ''">true</AdminBuild>
-    <ApplicationManifest Condition="'$(AdminBuild)' == 'true'">admin.manifest</ApplicationManifest>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(AdminBuild)' == 'true' and '$(Configuration)' == 'Release'">
-    <AssemblyName>AwA.RamMap.Admin</AssemblyName>
-    <RootNamespace>AwA.RamMap</RootNamespace>
-    <PublishDir>$(MSBuildProjectDirectory)/../../artifacts/admin/</PublishDir>
+    <ApplicationManifest>admin.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>

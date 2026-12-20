@@ -76,7 +76,7 @@
 
 [MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台调用 Windows 的 `NtSetSystemInformation(SystemMemoryListInformation)`。只对临时令牌启用已有的 `SeProfileSingleProcessPrivilege`，调用结束即释放。成功后重新采集，失败保留原数据。此接口为 Windows 内部接口，权限和可用性取决于系统版本及策略。
 
-验证菜单和取消路径不需要管理员权限。实际清空会改变系统状态，只应在获准的独立测试环境中验证。
+启动应用需要管理员权限，验证菜单和取消路径不会执行清理。实际清空会改变系统状态，只应在获准的独立测试环境中验证。
 
 ## 依赖维护
 

@@ -19,9 +19,9 @@
 
 ### 物理页与用途统计
 
-双击管理员版 `AwA.RamMap.Admin.exe`，或右键普通版选择「以管理员身份运行」，在「物理页」点击「采集物理页」。成功后点击「用途统计」，即可按用途查看活动、备用、已修改等各状态的容量。在「使用统计」上方可切换常规指标与用途统计。各列单位为 MiB。
+启动 `AwA.RamMap.exe`，在「物理页」点击「采集物理页」。成功后点击「用途统计」，即可按用途查看活动、备用、已修改等各状态的容量。在「使用统计」上方可切换常规指标与用途统计。各列单位为 MiB。
 
-逐页查询依赖 Windows 内部接口，目前支持 4 KiB 页、最多 256 GiB 物理内存。普通版不自动提权，系统策略或接口差异可能导致采集失败。多批查询并非同一时刻的原子快照。保存快照会包含已采集的页分类和属性；普通刷新或清理后的重新采集不会查询物理页，也不会沿用旧的分类结果。
+逐页查询依赖 Windows 内部接口，目前支持 4 KiB 页、最多 256 GiB 物理内存。系统策略或接口差异可能导致采集失败。多批查询并非同一时刻的原子快照。保存快照会包含已采集的页分类和属性；普通刷新或清理后的重新采集不会查询物理页，也不会沿用旧的分类结果。
 
 物理页按每页 4 字节存储（每 16 GiB 物理内存约 16 MiB 数据）。文件对象编号只用于同一快照内的关联，不代表路径，也不能跨快照比较。进程已退出、系统未提供来源、字段不适用或旧快照未记录时显示「—」，不以 0 代替。
 
@@ -45,7 +45,7 @@ dotnet build --no-restore
 Start-Process .\src\AwA.RamMap\bin\Debug\net10.0-windows\win-x64\AwA.RamMap.exe
 ```
 
-Debug 默认请求管理员权限。若使用 `dotnet run` 或 IDE 调试，请从管理员终端或以管理员身份启动 IDE，否则可能遇到 Windows 错误 740。要测试普通权限，可在非提升终端执行 `dotnet run --project src/AwA.RamMap -p:AdminBuild=false`。
+Debug 和 Release 均要求管理员权限。若使用 `dotnet run` 或 IDE 调试，请从管理员终端或以管理员身份启动 IDE，否则可能遇到 Windows 错误 740。
 
 Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可在上述 `Start-Process` 命令末尾加上 `-ArgumentList '--devtools'`。Release 不引用调试面板。
 
@@ -67,12 +67,6 @@ dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 
 发布命令会按 Release 锁文件还原。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
 
-如需与 Sysinternals RAMMap 一样在启动时请求管理员权限，另行发布管理员版：
-
-```powershell
-dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true -p:AdminBuild=true
-```
-
-输出为 `artifacts/admin/AwA.RamMap.Admin.exe`。管理员版在 [应用清单](src/AwA.RamMap/admin.manifest) 中声明 `requireAdministrator`。Windows 根据账户和 UAC 策略决定是否显示提示；程序不修改系统策略。普通 Release 版保持 `asInvoker`。打开外部快照建议使用普通版。
+仅发布一个版本。[应用清单](src/AwA.RamMap/admin.manifest) 声明 `requireAdministrator`。管理员账户在系统策略允许时静默提升，否则 Windows 会显示 UAC 提示。应用不修改系统策略。请仅打开来源可信的快照。
 
 [UI 接入、依赖与上游文档](docs/ui.md)
