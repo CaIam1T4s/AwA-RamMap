@@ -348,6 +348,7 @@ internal sealed partial class MainView(Window window) : Component
             Striped = true,
             Bordered = true
         };
+        if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {
             grid.SelectionMode = TableSelectionMode.Single;

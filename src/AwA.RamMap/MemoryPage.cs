@@ -12,18 +12,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     // 与 Arc Gallery 一样只给弹性列设下限；拖动后由 Table 接管该列的宽度。
     public TableColumn[] Columns { get; } = fields.Select((field, index) =>
         new TableColumn(field.Header, field.Header, AlignRight: index > 0 && field.Header != "完整路径", Sortable: true,
-            MinWidth: field.MinWidth, Resizable: true, Comparer: Compare)).ToArray();
-
-    private static int Compare(string a, string b)
-    {
-        if (a.StartsWith("0x", StringComparison.Ordinal) && b.StartsWith("0x", StringComparison.Ordinal))
-            return string.CompareOrdinal(a, b);
-        bool numericA = decimal.TryParse(a, out var first);
-        bool numericB = decimal.TryParse(b, out var second);
-        if (numericA != numericB) return numericA ? -1 : 1;
-        if (numericA) return first.CompareTo(second);
-        return StringComparer.CurrentCultureIgnoreCase.Compare(a, b);
-    }
+            MinWidth: field.MinWidth, Resizable: true, Comparer: PageSort.Compare)).ToArray();
 
     public TableRow Row(string id, params string[] values) =>
         new(id, fields.Zip(values).ToDictionary(pair => pair.First.Header, pair => pair.Second));

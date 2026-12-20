@@ -29,6 +29,37 @@ foreach (int state in new[] { -1, 1, 2, 6 })
             "跨空洞、零命中或分页边界筛选错误。");
 }
 
+// 将每个分页拼接后与独立的全量稳定排序比较，覆盖同名进程、未知归属、地址空洞和尾组。
+var sortable = new PhysicalPageMap(new byte[flags.Length], new byte[flags.Length * PhysicalPageMap.DetailBytes]);
+ProcessMemory[] samples = [new("alpha", 90, 0, 0, 0), new("ALPHA", 8, 0, 0, 0), new("beta", 30, 0, 0, 0)];
+for (int i = 0; i < sortable.Count; i++)
+{
+    byte flag = (byte)(i % 3 == 0 ? 0x60 : i % 3 == 1 ? 0x21 : 0x31);
+    sortable.Set(i, flag, (byte)(flag == 0x21 ? i % 16 : 0), (ushort)(flag == 0x60 ? i % 4 : i % 17));
+}
+foreach (var field in Enum.GetValues<PageField>())
+foreach (bool descending in new[] { false, true })
+foreach (var source in new[] { new PageSelection(sortable), new PageSelection(sortable, 1, 2), new PageSelection(sortable, processIndex: 1) })
+{
+    var ordered = new PageSelection(source, new PageSort(field, descending), samples);
+    string key(int i) => field switch
+    {
+        PageField.Address or PageField.Frame => i.ToString(),
+        PageField.Use => PhysicalPages.Uses[PhysicalPages.Use(sortable.Flags[i])],
+        PageField.State => PhysicalPages.States[PhysicalPages.State(sortable.Flags[i])],
+        PageField.Priority => sortable.Priority(i)?.ToString() ?? "—",
+        PageField.Process => sortable.ProcessIndex(i) is int p ? samples[p].Name : "—",
+        PageField.Pid => sortable.ProcessIndex(i) is int pid ? samples[pid].Id.ToString() : "—",
+        PageField.File => sortable.FileGroup(i)?.ToString() ?? "—",
+        _ => sortable.IsImage(i) switch { true => "是", false => "否", _ => "—" }
+    };
+    var original = Enumerable.Range(0, source.BatchCount).SelectMany(b => source.ReadBatch(b, ranges));
+    var comparer = Comparer<string>.Create(PageSort.Compare);
+    var expected = descending ? original.OrderByDescending(x => key(x.Index), comparer) : original.OrderBy(x => key(x.Index), comparer);
+    var actual = Enumerable.Range(0, ordered.BatchCount).SelectMany(b => ordered.ReadBatch(b, ranges));
+    Check(actual.SequenceEqual(expected), $"全局排序错误：{field}，降序={descending}。");
+}
+
 var map = new PhysicalPageMap(new byte[5], new byte[5 * PhysicalPageMap.DetailBytes]);
 var snapshot = new MemorySnapshot(DateTime.Now, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 },
     null, [new ProcessMemory("sample", 900, 4096, 4096, 4096, SessionId: 0)], [new(0, 8192), new(65536, 12288)], null)

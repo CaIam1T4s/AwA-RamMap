@@ -7,6 +7,8 @@ internal sealed class PageSelection
     private const int BlockSize = 512;
     private readonly PhysicalPageMap pages;
     private readonly int[]? ends;
+    private readonly int[]? sorted;
+    public PageSort? Sort { get; }
     public int Use { get; }
     public int State { get; }
     public int? ProcessIndex { get; }
@@ -31,7 +33,18 @@ internal sealed class PageSelection
         }
     }
 
-    private bool Matches(int index)
+    public PageSelection(PageSelection source, PageSort? sort, ProcessMemory[] processes)
+    {
+        pages = source.pages;
+        ends = source.ends;
+        Use = source.Use;
+        State = source.State;
+        ProcessIndex = source.ProcessIndex;
+        Sort = sort;
+        sorted = sort?.Build(pages, processes, this);
+    }
+
+    internal bool Matches(int index)
     {
         byte flags = pages.Flags[index];
         return (Use < 0 || PhysicalPages.Use(flags) == Use)
@@ -42,21 +55,26 @@ internal sealed class PageSelection
     public IEnumerable<(int Index, ulong Address)> ReadBatch(int batch, PhysicalRange[] ranges)
     {
         if (batch < 0 || batch >= BatchCount) yield break;
-        int range = 0, offset = 0;
-        foreach (int index in Indices(batch * BatchSize))
+        // 按其他列排序后物理地址不再单调，按范围起始索引定位，跳过地址空洞。
+        var starts = new int[ranges.Length];
+        for (int i = 1; i < ranges.Length; i++)
+            starts[i] = starts[i - 1] + (int)(ranges[i - 1].Length / 4096);
+        int start = batch * BatchSize;
+        int length = Math.Min(BatchSize, Count - start);
+        IEnumerable<int> indices = sorted is not null ? sorted.Skip(start).Take(length)
+            : Sort is { ByAddress: true, Descending: true } ? Indices(Count - start - length, length).Reverse()
+            : Indices(start, length);
+        foreach (int index in indices)
         {
-            while (index - offset >= (int)(ranges[range].Length / 4096))
-            {
-                offset += (int)(ranges[range].Length / 4096);
-                range++;
-            }
-            yield return (index, ranges[range].Start + (ulong)(index - offset) * 4096);
+            int range = Array.BinarySearch(starts, index);
+            if (range < 0) range = ~range - 1;
+            yield return (index, ranges[range].Start + (ulong)(index - starts[range]) * 4096);
         }
     }
 
-    private IEnumerable<int> Indices(int start)
+    private IEnumerable<int> Indices(int start, int length)
     {
-        int end = Math.Min(start + BatchSize, Count);
+        int end = start + length;
         if (ends is null)
         {
             for (int i = start; i < end; i++) yield return i;

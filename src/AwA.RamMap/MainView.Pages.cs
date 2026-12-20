@@ -63,16 +63,41 @@ internal sealed partial class MainView
         if (owner >= 0) _ = FilterPagesAsync(0, -1, owner);
     }
 
-    private async Task FilterPagesAsync(int use, int state, int? processIndex = null)
+    private void BindPageSort(Table grid, PageSelection source)
     {
-        if (busy || tables?.Snapshot.PageMap is not { } pages || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        var columns = MemoryPage.Pages.Columns;
+        grid.SortDirection = TableSortDirection.None;
+        if (source.Sort is { } sort)
+        {
+            grid.SortKey = columns[(int)sort.Field].Key;
+            grid.SortDirection = sort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
+        }
+        grid.SortChanged = (key, direction) =>
+        {
+            int column = Array.FindIndex(columns, c => c.Key == key);
+            PageSort? order = column < 0 || direction == TableSortDirection.None ? null
+                : new PageSort((PageField)column, direction == TableSortDirection.Descending);
+            _ = UpdatePagesAsync(() => source, order);
+        };
+    }
+
+    private Task FilterPagesAsync(int use, int state, int? processIndex = null)
+    {
+        if (tables?.Snapshot.PageMap is not { } pages) return Task.CompletedTask;
+        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex), selection?.Sort);
+    }
+
+    private async Task UpdatePagesAsync(Func<PageSelection> select, PageSort? sort)
+    {
+        if (busy || tables is null || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        var processes = tables.Snapshot.Processes;
         bool fromProcess = current == MemoryPage.Processes;
         busy = true;
         Invalidate();
         PageSelection filtered;
         try
         {
-            filtered = await Task.Run(() => new PageSelection(pages, use, state, processIndex));
+            filtered = await Task.Run(() => new PageSelection(select(), sort, processes));
         }
         catch (Exception ex)
         {
@@ -80,7 +105,7 @@ internal sealed partial class MainView
             {
                 if (!IsMounted) return;
                 busy = false;
-                notifications.Show($"筛选物理页失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+                notifications.Show($"更新物理页视图失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
                 Invalidate();
             });
             return;
@@ -142,7 +167,7 @@ internal sealed partial class MainView
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",
                             Children = [selection is null ? PageHint()
-                                : $"{selection.Count:N0} / {tables!.Snapshot.PageMap!.Count:N0} 页 · 组内排序"]
+                                : $"{selection.Count:N0} / {tables!.Snapshot.PageMap!.Count:N0} 页 · 全局排序"]
                         }
                     ]
                 },
