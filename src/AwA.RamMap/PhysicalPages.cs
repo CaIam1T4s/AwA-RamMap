@@ -2,12 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace AwA.RamMap;
 
-// 与 Ranges 顺序一致，每页仅保留用途和列表，不保留内核指针或页面内容。
-internal static class PhysicalPages
+// 与 Ranges 顺序一致。不保留内核指针或页面内容。
+internal static partial class PhysicalPages
 {
     internal static readonly string[] States = ["已清零", "空闲", "备用", "已修改", "修改未写回", "损坏", "活动", "转换中"];
-    internal static readonly string[] Uses = ["进程私有", "映射文件", "页文件映射", "页表", "分页池", "非分页池",
-        "系统 PTE", "会话私有", "元文件", "AWE", "驱动锁定", "内核栈", "用途 12", "用途 13", "用途 14", "用途 15", "未分配"];
+    internal static readonly string[] Uses = ["进程私有", "映射文件", "可共享", "页表", "分页池", "非分页池",
+        "系统 PTE", "会话私有", "元文件", "AWE", "驱动锁定", "内核栈", "未使用", "大页", "保留 1", "保留 2", "未分配"];
 
     public static int State(byte flags) => flags >> 4;
     public static int Use(byte flags) => State(flags) is 0 or 1 ? 16 : flags & 15;
@@ -35,20 +35,39 @@ internal static class PhysicalPages
     private const int IdentityWords = 3;
     private const int BatchSize = 8192;
 
-    public static byte[] Capture(MemorySnapshot snapshot)
+    private const ulong KeyMask = (1UL << 48) - 1;
+
+    private static SuperfetchInformation CreateQuery(int infoClass, ulong[] pinned) => new()
+    {
+        Version = 45, Magic = 0x6B756843, InfoClass = infoClass,
+        Data = Marshal.UnsafeAddrOfPinnedArrayElement(pinned, 0), Length = pinned.Length * sizeof(ulong)
+    };
+
+    public static PhysicalPageMap Capture(MemorySnapshot snapshot)
     {
         int total = ValidateRanges(snapshot);
         if (total != snapshot.Memory.PhysicalTotal)
             throw new InvalidDataException("物理范围与系统总页数不一致，无法生成完整用途统计。");
-        byte[] pages = new byte[total];
+        var pages = new PhysicalPageMap(new byte[total], new byte[total * PhysicalPageMap.DetailBytes]);
         var request = GC.AllocateArray<ulong>(HeaderWords + IdentityWords * BatchSize, pinned: true);
-        MemoryPrivileges.Run(() =>
+        try
         {
-            var query = new SuperfetchInformation
-            {
-                Version = 45, Magic = 0x6B756843, InfoClass = 6, // SuperfetchPfnQuery
-                Data = Marshal.UnsafeAddrOfPinnedArrayElement(request, 0)
-            };
+            MemoryPrivileges.Run(Query, requireDebug: true);
+        }
+        finally
+        {
+            Array.Clear(request);
+        }
+        // 运行中的系统应至少有一个活动页；拒绝未填充或布局不兼容的响应。
+        if (!pages.Flags.Any(flags => State(flags) == 6))
+            throw new InvalidDataException("Windows 未返回有效的活动页信息。");
+        return pages;
+
+        void Query()
+        {
+            var processes = ReadProcessOwners(snapshot.Processes);
+            var files = new Dictionary<ulong, ushort>();
+            var query = CreateQuery(6, request); // SuperfetchPfnQuery
             int offset = 0;
             foreach (var range in snapshot.Ranges)
             {
@@ -71,16 +90,36 @@ internal static class PhysicalPages
                         int slot = HeaderWords + j * IdentityWords;
                         if (request[slot + 1] != first + (ulong)(i + j))
                             throw new InvalidDataException("Windows 返回了不匹配的物理页号。");
-                        pages[offset++] = (byte)(request[slot] & 0x7f);
+                        Decode(pages, offset++, request[slot], request[slot + 2], processes, files);
                     }
                 }
             }
-        }, requireDebug: true);
-        GC.KeepAlive(request);
-        // 运行中的系统应至少有一个活动页；拒绝未填充或布局不兼容的响应。
-        if (!pages.Any(flags => State(flags) == 6))
-            throw new InvalidDataException("Windows 未返回有效的活动页信息。");
-        return pages;
+        }
+    }
+
+    internal static void Decode(PhysicalPageMap pages, int index, ulong frame, ulong reference,
+        Dictionary<ulong, ushort> processes, Dictionary<ulong, ushort> files)
+    {
+        byte flags = (byte)(frame & 0x7f);
+        byte attributes = State(flags) == 2 ? (byte)((frame >> 57) & 7) : (byte)0;
+        ushort owner = 0;
+        switch (Use(flags))
+        {
+            case 0:
+                owner = processes.GetValueOrDefault((frame >> 9) & KeyMask);
+                break;
+            case 1:
+                // 同一文件对象在当前快照内编号，不等同于路径；不导出对象键。
+                attributes |= (byte)((reference & 1) << 3);
+                ulong key = reference & ~3UL;
+                if (key != 0 && !files.TryGetValue(key, out owner) && files.Count < ushort.MaxValue)
+                {
+                    owner = (ushort)(files.Count + 1);
+                    files.Add(key, owner);
+                }
+                break;
+        }
+        pages.Set(index, flags, attributes, owner);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <!-- 只编译数据层，离线回归不需要 UI、管理员权限或第三方测试框架。 -->
+  <ItemGroup>
+    <Compile Include="../../src/AwA.RamMap/MemorySnapshot.cs;../../src/AwA.RamMap/FileWorkingSets.cs" />
+    <Compile Include="../../src/AwA.RamMap/PhysicalPages.cs;../../src/AwA.RamMap/PhysicalPageMap.cs" />
+    <Compile Include="../../src/AwA.RamMap/PageOwners.cs;../../src/AwA.RamMap/MemoryPrivileges.cs" />
+    <Compile Include="../../src/AwA.RamMap/SnapshotFile.cs" />
+  </ItemGroup>
+</Project>

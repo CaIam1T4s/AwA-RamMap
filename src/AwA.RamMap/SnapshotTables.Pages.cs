@@ -5,7 +5,7 @@ namespace AwA.RamMap;
 internal sealed partial class SnapshotTables
 {
     public const int PageBatch = 256;
-    public int BatchCount => ((Snapshot.PageFlags?.Length ?? 0) + PageBatch - 1) / PageBatch;
+    public int BatchCount => ((Snapshot.PageMap?.Count ?? 0) + PageBatch - 1) / PageBatch;
 
     private void BuildUsage(byte[] pages)
     {
@@ -34,9 +34,9 @@ internal sealed partial class SnapshotTables
 
     public TableRow[] PageRows(int batch)
     {
-        if (Snapshot.PageFlags is not { } pages || batch < 0 || batch >= BatchCount) return [];
+        if (Snapshot.PageMap is not { } pages || batch < 0 || batch >= BatchCount) return [];
         int start = batch * PageBatch;
-        int end = Math.Min(start + PageBatch, pages.Length);
+        int end = Math.Min(start + PageBatch, pages.Count);
         int offset = 0;
         var result = new TableRow[end - start];
         foreach (var range in Snapshot.Ranges)
@@ -45,10 +45,13 @@ internal sealed partial class SnapshotTables
             for (int i = Math.Max(start, offset); i < Math.Min(end, limit); i++)
             {
                 ulong address = range.Start + (ulong)(i - offset) * 4096;
-                byte flags = pages[i];
+                byte flags = pages.Flags[i];
+                var process = pages.ProcessIndex(i) is int owner ? Snapshot.Processes[owner] : null;
                 string label = $"0x{address:X16}";
                 result[i - start] = MemoryPage.Pages.Row(label, label, (address / 4096).ToString("N0"),
-                    PhysicalPages.Uses[PhysicalPages.Use(flags)], PhysicalPages.States[PhysicalPages.State(flags)]);
+                    PhysicalPages.Uses[PhysicalPages.Use(flags)], PhysicalPages.States[PhysicalPages.State(flags)],
+                    pages.Priority(i)?.ToString() ?? "—", process?.Name ?? "—", process?.Id.ToString() ?? "—",
+                    pages.FileGroup(i)?.ToString() ?? "—", pages.IsImage(i) switch { true => "是", false => "否", _ => "—" });
             }
             if (limit >= end) break;
             offset = limit;

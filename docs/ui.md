@@ -56,7 +56,11 @@
 
 [MainView.Pages.cs](../src/AwA.RamMap/MainView.Pages.cs) 提供手动采集入口。只在用户点击「采集物理页」时通过 [MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 在临时令牌上启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`。普通刷新、清理后刷新和离线查看不会请求逐页权限。
 
-[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。每页只保留用途和列表编号，共 1 字节；零页和空闲页按未分配统计，未知用途显示原始编号。`.awaram` 中使用可选的 `CompressedPages` 字段，Brotli 解码长度由物理范围限定，最多 64 MiB，不保存内核指针。
+[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未分配统计。
+
+[PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性和 2 字节归属索引。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
+
+`.awaram` 保留 `CompressedPages`，增加可选的 `CompressedPageDetails`。两个 Brotli 块分别按物理范围校验解码长度，上限为 64 MiB 和 192 MiB。仅有分类的旧快照仍可查看。可运行 [离线测试](../tests/PhysicalPages/Program.cs) 检查进程与文件归属、优先级、旧数据兼容性和无效索引拒绝逻辑。
 
 [SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页列表只创建当前 256 条表格行，地址按物理范围分段计算，跳过地址空洞。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，普通刷新后不再显示旧物理页。
 

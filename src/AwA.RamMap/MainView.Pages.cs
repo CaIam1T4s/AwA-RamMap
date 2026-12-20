@@ -63,7 +63,7 @@ internal sealed partial class MainView
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",
-                            Children = [count == 0 ? "采集后可查看用途与页面状态交叉表。" : $"共 {tables.Snapshot.PageFlags!.Length:N0} 个物理页"]
+                            Children = [count == 0 ? "采集后可查看用途与页面状态交叉表。" : $"共 {tables.Snapshot.PageMap!.Count:N0} 个物理页"]
                         }
                     ]
                 },

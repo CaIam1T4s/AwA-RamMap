@@ -17,7 +17,7 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
 {
     public FileWorkingSets? WorkingSets { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public byte[]? PageFlags { get; init; }
+    public PhysicalPageMap? PageMap { get; init; }
 
     public static MemorySnapshot Capture(bool includeFiles = false)
     {

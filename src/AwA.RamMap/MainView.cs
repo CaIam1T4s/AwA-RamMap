@@ -82,7 +82,7 @@ internal sealed partial class MainView(Window window) : Component
                 {
                     var data = MemorySnapshot.Capture(includeFiles);
                     if (action == Operation.CapturePages)
-                        data = data with { PageFlags = PhysicalPages.Capture(data) };
+                        data = data with { PageMap = PhysicalPages.Capture(data) };
                     return SnapshotTables.FromSnapshot(data);
                 });
             }
@@ -130,7 +130,7 @@ internal sealed partial class MainView(Window window) : Component
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
                 UpdateFileRows();
-                showUsage = next.Snapshot.PageFlags is not null;
+                showUsage = next.Snapshot.PageMap is not null;
                 SetBatch(0);
             }
             message = result;
@@ -222,7 +222,7 @@ internal sealed partial class MainView(Window window) : Component
                         showAbout = true;
                         Invalidate();
                     })),
-                    current == MemoryPage.Overview && tables?.Snapshot.PageFlags is not null ? UsageToggle()
+                    current == MemoryPage.Overview && tables?.Snapshot.PageMap is not null ? UsageToggle()
                         : current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
                         filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",

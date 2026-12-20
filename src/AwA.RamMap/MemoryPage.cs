@@ -35,7 +35,8 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
     public static readonly MemoryPage Pages = new("物理页",
-        ("物理地址", 179), ("页框号", 114), ("用途", 123), ("状态", 122));
+        ("物理地址", 179), ("页框号", 114), ("用途", 123), ("状态", 122),
+        ("备用优先级", 142), ("进程", 174), ("PID", 96), ("文件对象编号", 158), ("映像", 98));
     public static readonly MemoryPage Usage = new("用途统计",
         ("用途 (MiB)", 164), ("合计", 128), ("活动", 128), ("备用", 128), ("已修改", 124),
         ("修改未写回", 154), ("转换中", 124), ("已清零", 124), ("空闲", 124), ("损坏", 116));
@@ -99,7 +100,7 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
                 file.Path, Path.GetFileName(file.Path), size(file.Processes.Sum(p => (long)p.Pages)),
                 file.Processes.Length.ToString("N0"), file.Path))];
         }
-        if (snapshot.PageFlags is { } pages) tables.BuildUsage(pages);
+        if (snapshot.PageMap is { } pages) tables.BuildUsage(pages.Flags);
         return tables;
     }
 
