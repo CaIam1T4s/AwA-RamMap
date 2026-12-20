@@ -53,9 +53,14 @@ public sealed class RamMapApplication : Application
                 MinWidth = 560,
                 MinHeight = 520
             };
-            // Arc 0.1.17 在当前布局下把空的拖动手柄测量为 8×0，仅补齐命中高度。
+            // Arc 0.1.17 的空手柄需要显式命中高度和可辨识的悬停色。
             window.Styles.Add(AwAUI.Css.StyleSheet.Parse("""
-                [data-slot="arc-table-resize-handle"] { min-height: 28px; }
+                [data-slot="arc-table-resize-handle"] {
+                    min-height: 32px; width: 8px; margin-left: 0; margin-right: -1px;
+                }
+                [data-slot="arc-table-header"] [data-slot="arc-table-resize-handle"]:hover {
+                    background-color: var(--arc-accent) !important;
+                }
                 [data-slot="arc-table-scroller"], [data-slot="arc-table-body"] {
                     scrollbar-color: var(--arc-text-muted) var(--arc-surface-muted);
                 }

@@ -29,11 +29,11 @@
 
 ## 窗口尺寸与表格
 
-启动尺寸为 1120 × 796，最小尺寸为 560 × 520（逻辑像素）。宽度小于 760 时收紧页签和底栏。表格始终使用官方 `TableDensity.Compact`，不覆盖字体、行高和单元格内边距。
+启动尺寸为 1120 × 796，最小尺寸为 560 × 520（逻辑像素）。宽度小于 760 时减少页签和外层容器的水平留白，保留页签字号与高度。标题栏、菜单、搜索框和底栏不参与压缩，剩余空间由表格使用。表格始终使用官方 `TableDensity.Compact`，不覆盖字体、行高和单元格内边距。
 
-表格使用 Arc `Table`，外层内容区不滚动。参考 [Arc Gallery 的 Table 示例](https://github.com/AwAUI/AwA.Arc/blob/main/samples/AwA.Arc.Gallery/Demos/Components/TableDemo.cs)，点击表头文字排序，拖动表头右边缘调整列宽，刷新当前页保留调整。Arc 0.1.17 的手柄在此布局下实测高度为零，因此仅补充最小命中高度。窄窗口下拖动表格底部滚动条查看右侧列。
+表格使用 Arc `Table`，外层内容区不滚动。参考 [Arc Gallery 的 Table 示例](https://github.com/AwAUI/AwA.Arc/blob/main/samples/AwA.Arc.Gallery/Demos/Components/TableDemo.cs)，点击表头文字排序，拖动表头右边缘调整列宽，刷新当前页保留调整。Arc 0.1.17 的空手柄在此布局下实测高度为零，因此给原生手柄设置 8 × 32 的命中区域，右缘覆盖表头分隔线，悬停时使用主题强调色。窄窗口下拖动表格底部滚动条查看右侧列。
 
-[TableViewport.cs](../src/AwA.RamMap/TableViewport.cs) 在 `LayoutCompleted` 时测量表格可用区域。表头按表体的实际滚动条宽度预留空间。未调整的弹性列共享剩余宽度；已调整的列按实际宽度参与横向滚动范围计算。升级 Arc 后应在 960 × 540 和 560 × 520 下检查列对齐、拖动、刷新和最右列的可见性，并确认 `data-slot`、`flex-1` 和滚动条宽度未变化。
+[TableViewport.cs](../src/AwA.RamMap/TableViewport.cs) 在 `LayoutCompleted` 时测量表格可用区域。表头按表体的实际滚动条宽度预留空间。窗口尺寸变化时，在各列最小宽度上均摊余量，末列用 Arc 弹性布局填充剩余空间。这样拖动中间列时左侧列不会反向缩放，Arc 自身记录的手动列宽优先于初始值。已调整的列按实际宽度参与横向滚动范围计算。升级 Arc 后应在 960 × 540 和 560 × 520 下检查列对齐、拖动、刷新和最右列的可见性，并确认 `data-slot`、`flex-1` 和滚动条宽度未变化。
 
 ## 渲染与性能
 

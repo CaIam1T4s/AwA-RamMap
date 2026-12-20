@@ -3,7 +3,7 @@ using AwAUI.UI;
 
 namespace AwA.RamMap;
 
-// 只协调 Arc Table 的滚动视口，拖动、排序和行重排均交给控件。
+// 协调 Arc Table 的初始列宽和滚动视口，拖动、排序和行重排仍由控件处理。
 internal sealed class TableViewport
 {
     private const int Border = 2;
@@ -11,6 +11,29 @@ internal sealed class TableViewport
 
     public Ref<Element> Container { get; } = new();
     public int BodyHeight { get; private set; } = 300;
+
+    private int availableWidth;
+    private TableColumn[]? source;
+    private TableColumn[]? sized;
+
+    public TableColumn[] ColumnsFor(TableColumn[] columns) => source == columns ? sized! : columns;
+
+    // 按窗口宽度分配各列，末列吸收余量。避免拖动中间列时前面的 flex 列一起伸缩，
+    // 导致分隔线偏离指针。Arc 会优先使用用户拖过的宽度，不会被这里的初始值覆盖。
+    private bool FitColumns(TableColumn[] columns, int width)
+    {
+        if (source == columns && availableWidth == width) return false;
+        source = columns;
+        availableWidth = width;
+        sized = (TableColumn[])columns.Clone();
+        int extra = Math.Max(0, width - (int)columns.Sum(c => c.MinWidth ?? 0));
+        for (int i = 0; i < columns.Length - 1; i++)
+        {
+            int initial = (int)(columns[i].MinWidth ?? 0) + extra / columns.Length;
+            sized[i] = columns[i] with { Width = $"{initial}px" };
+        }
+        return true;
+    }
 
     public bool Measure(TableColumn[] columns)
     {
@@ -27,7 +50,9 @@ internal sealed class TableViewport
         int gutter = row is null ? 0 : (int)Math.Max(0, Math.Round(strip.BoundingRect.Width - row.BoundingRect.Width));
         SetPixels(header, "padding-right", gutter);
 
-        // 未拖动的列分摊剩余空间，只有已经调整的列需要保留实际宽度。
+        bool changed = FitColumns(columns, (int)bounds.Width - Border - gutter);
+
+        // 使用实际列宽计算滚动范围，不让窄窗口压缩到低于列下限。
         double required = gutter;
         for (int i = 0; i < columns.Length; i++)
         {
@@ -40,7 +65,7 @@ internal sealed class TableViewport
 
         int horizontal = minimum > bounds.Width - Border ? Scrollbar : 0;
         int height = Math.Max(100, (int)(bounds.Height - header.BoundingRect.Height) - Border - horizontal);
-        if (height == BodyHeight) return false;
+        if (height == BodyHeight) return changed;
         BodyHeight = height;
         return true;
     }

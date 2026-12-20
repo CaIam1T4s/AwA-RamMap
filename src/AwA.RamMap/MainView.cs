@@ -182,6 +182,7 @@ internal sealed partial class MainView(Window window) : Component
     private Node Caption() => new Div
     {
         Ref = titleRegion,
+        Class = "shrink-0",
         Children = [new TitleBar
         {
             Title = window.Title,
@@ -212,7 +213,7 @@ internal sealed partial class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface",
-                Style = compact ? "display:flex;align-items:center;padding:0 4px;" : "display:flex;align-items:center;padding:4px 12px;",
+                Style = $"display:flex;align-items:center;flex-shrink:0;padding:4px {(compact ? 6 : 12)}px;",
                 Children = [
                     Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !busy, OnClick: Refresh),
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
@@ -241,7 +242,7 @@ internal sealed partial class MainView(Window window) : Component
                 {
                     Children = [.. MemoryPage.All.Select(page => new TabsTrigger
                     {
-                        Class = compact ? "px-2 py-1 text-xs" : null,
+                        Class = compact ? "px-2 shrink-0" : "shrink-0",
                         Value = page.Name, Disabled = !page.Enabled || (busy && page.IsFilePage && tables?.Snapshot.WorkingSets is null),
                         Children = [page.Name]
                     })]
@@ -256,7 +257,7 @@ internal sealed partial class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface border-t border-border",
-                Style = "display:flex;align-items:center;gap:8px;padding:6px;",
+                Style = "display:flex;align-items:center;flex-shrink:0;gap:8px;padding:6px;",
                 Children = [
                     new Div { Class = "text-secondary truncate", Style = "flex:1;min-width:0;", Children = [Status()] },
                     new Button
@@ -298,7 +299,7 @@ internal sealed partial class MainView(Window window) : Component
             },
             new Div
             {
-                Style = "width:190px;",
+                Style = "width:190px;flex-shrink:0;",
                 Children = [new AwA.Arc.Input
                 {
                     Size = ControlSize.Small,
@@ -326,7 +327,7 @@ internal sealed partial class MainView(Window window) : Component
         var grid = new Table
         {
             Key = GridPage.Name,
-            Columns = GridPage.Columns,
+            Columns = viewport.ColumnsFor(GridPage.Columns),
             Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
                 : current == MemoryPage.Files ? filteredFiles
                 : current == MemoryPage.FileDetails ? fileDetails
@@ -361,7 +362,7 @@ internal sealed partial class MainView(Window window) : Component
         return new Div
         {
             Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;" +
-                (compact ? "padding:4px;" : "padding:10px;"),
+                (compact ? "padding:10px 4px;" : "padding:10px;"),
             Children = [
                 new Div
                 {
