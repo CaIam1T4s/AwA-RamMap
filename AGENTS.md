@@ -6,7 +6,7 @@
 
 - 目标是轻量的 Windows x64 内存分析与管理工具，功能参考 Sysinternals RAMMap。
 - 使用 .NET 10、纯 C#、AwAUI 和 AwAUI.Arc，保持 Native AOT 兼容。避免引入不必要的依赖。
-- 所有控件都应使用 Arc 库提供的控件。AwAUI 基础节点仅用于布局与内容承载，不自行模拟已有 Arc 控件的交互。
+- 优先使用 Arc 控件，尽可能保留 Arc / AwAUI 原生样式和行为，包括滚动、分隔线、拖动、排序与动效。AwAUI 基础节点仅用于布局与内容承载，不自行模拟已有控件的交互。仅在确认原生能力不足时做最小适配，并记录原因和验证方法。
 - 所有窗口默认使用 Arc 紧凑主题。支持独立密度或尺寸的控件优先显式指定 `Compact` 或 `Small`，例如 `TableDensity.Compact`、`ControlSize.Small`。
 - Arc 控件跟随全局 `HalfCorners()` 半圆角预设，自定义容器使用 `6–8px`，小型色标使用 `2px`，不要单独设置大圆角或胶囊样式。
 - UI 入口见 `src/AwA.RamMap/Program.cs`，框架接入与升级步骤见 `docs/ui.md`。依赖变更时同步检查 Debug 的 `packages.debug.lock.json` 和 Release 的 `packages.lock.json`，不要手工修改锁文件。
