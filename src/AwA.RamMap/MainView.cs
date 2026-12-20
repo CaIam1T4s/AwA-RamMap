@@ -8,7 +8,6 @@ namespace AwA.RamMap;
 
 internal sealed partial class MainView(Window window) : Component
 {
-    private bool compact;
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
@@ -39,13 +38,9 @@ internal sealed partial class MainView(Window window) : Component
         window.NonClientHitTest = null;
     }
 
-    private void UpdateSize(UIRoot root)
+    private void UpdateSize(UIRoot _)
     {
-        bool narrow = root.ViewportSize.Width < 760;
-        bool changed = viewport.Measure(GridPage.Columns);
-        if (compact == narrow && !changed) return;
-        compact = narrow;
-        InvalidateFromLayout();
+        if (viewport.Measure(GridPage.Columns)) InvalidateFromLayout();
     }
 
     private void Refresh() => _ = RunAsync(Operation.Refresh);
@@ -149,7 +144,6 @@ internal sealed partial class MainView(Window window) : Component
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
         if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
-        if (compact) return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程";
         return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
     }
 
@@ -213,7 +207,7 @@ internal sealed partial class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface",
-                Style = $"display:flex;align-items:center;flex-shrink:0;padding:4px {(compact ? 6 : 12)}px;",
+                Style = "display:flex;align-items:center;flex-shrink:0;padding:4px 12px;",
                 Children = [
                     Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !busy, OnClick: Refresh),
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
@@ -242,7 +236,7 @@ internal sealed partial class MainView(Window window) : Component
                 {
                     Children = [.. MemoryPage.All.Select(page => new TabsTrigger
                     {
-                        Class = compact ? "px-2 shrink-0" : "shrink-0",
+                        Class = "px-2 shrink-0",
                         Value = page.Name, Disabled = !page.Enabled || (busy && page.IsFilePage && tables?.Snapshot.WorkingSets is null),
                         Children = [page.Name]
                     })]
@@ -251,7 +245,7 @@ internal sealed partial class MainView(Window window) : Component
             new Div
             {
                 Class = "bg-surface border border-border",
-                Style = $"display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;margin:{(compact ? "4px 6px" : "8px 16px")};border-radius:8px;",
+                Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;margin:8px 16px;border-radius:8px;",
                 Children = [Content()]
             },
             new Div
@@ -361,12 +355,11 @@ internal sealed partial class MainView(Window window) : Component
         double ratio = (double)used / m.PhysicalTotal;
         return new Div
         {
-            Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;" +
-                (compact ? "padding:10px 4px;" : "padding:10px;"),
+            Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:10px;",
             Children = [
                 new Div
                 {
-                    Style = "display:flex;justify-content:space-between;",
+                    Style = "display:flex;justify-content:space-between;flex-shrink:0;",
                     Children = [
                         new Div { Children = [$"已用 {SnapshotTables.MiB(used * m.PageSize)} MiB  ({ratio:P1})"] },
                         new Div { Children = [$"可用 {SnapshotTables.MiB(m.PhysicalAvailable * m.PageSize)} MiB"] }
@@ -398,7 +391,7 @@ internal sealed partial class MainView(Window window) : Component
 
         return new Div
         {
-            Style = "margin:4px 0;",
+            Style = "margin:4px 0;flex-shrink:0;",
             Children = [
                 new Div
                 {

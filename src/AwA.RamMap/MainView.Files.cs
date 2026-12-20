@@ -70,7 +70,7 @@ internal sealed partial class MainView
             Children = [
                 new Div
                 {
-                    Style = "display:flex;align-items:center;padding:6px 10px;gap:8px;",
+                    Style = "display:flex;align-items:center;flex-shrink:0;padding:6px 10px;gap:8px;",
                     Children = [
                         summary ? new Div { Children = [$"已扫描 {files.ScannedProcesses}/{tables.Snapshot.Processes.Length} 个进程"] }
                             : new Button

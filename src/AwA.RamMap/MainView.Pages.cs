@@ -46,7 +46,7 @@ internal sealed partial class MainView
             Children = [
                 new Div
                 {
-                    Style = "display:flex;align-items:center;padding:6px;gap:6px;",
+                    Style = "display:flex;align-items:center;flex-shrink:0;padding:6px;gap:6px;",
                     Children = [
                         new Button
                         {
@@ -70,7 +70,7 @@ internal sealed partial class MainView
                 table,
                 count == 0 ? new Div() : new Div
                 {
-                    Style = "display:flex;align-items:center;justify-content:flex-end;padding:6px;gap:6px;",
+                    Style = "display:flex;align-items:center;justify-content:flex-end;flex-shrink:0;padding:6px;gap:6px;",
                     Children = [
                         new Div { Class = "text-secondary", Children = [$"第 {batch + 1} / {count} 组 · 组内排序"] },
                         navigate("上一组", batch - 1), navigate("下一组", batch + 1),
