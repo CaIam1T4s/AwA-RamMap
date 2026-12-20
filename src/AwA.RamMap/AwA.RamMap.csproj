@@ -11,6 +11,14 @@
     <NuGetLockFilePath Condition="'$(Configuration)' == 'Debug'">packages.debug.lock.json</NuGetLockFilePath>
   </PropertyGroup>
 
+  <!-- 管理员版单独发布；普通版和 Debug 不请求提升。 -->
+  <PropertyGroup Condition="'$(AdminBuild)' == 'true' and '$(Configuration)' == 'Release'">
+    <AssemblyName>AwA.RamMap.Admin</AssemblyName>
+    <RootNamespace>AwA.RamMap</RootNamespace>
+    <ApplicationManifest>admin.manifest</ApplicationManifest>
+    <PublishDir>$(MSBuildProjectDirectory)/../../artifacts/admin/</PublishDir>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="AwAUI" Version="0.2.26" />
     <PackageReference Include="AwAUI.Desktop.Windows" Version="0.2.26" />
