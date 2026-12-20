@@ -41,10 +41,13 @@
 
 ```powershell
 dotnet restore --locked-mode
-dotnet run --project src/AwA.RamMap --no-restore
+dotnet build --no-restore
+Start-Process .\src\AwA.RamMap\bin\Debug\net10.0-windows\win-x64\AwA.RamMap.exe
 ```
 
-Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可用 `dotnet run --project src/AwA.RamMap -- --devtools` 启动时打开。Release 不引用调试面板。
+Debug 默认请求管理员权限。若使用 `dotnet run` 或 IDE 调试，请从管理员终端或以管理员身份启动 IDE，否则可能遇到 Windows 错误 740。要测试普通权限，可在非提升终端执行 `dotnet run --project src/AwA.RamMap -p:AdminBuild=false`。
+
+Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可在上述 `Start-Process` 命令末尾加上 `-ArgumentList '--devtools'`。Release 不引用调试面板。
 
 也可打开 `AwA-RamMap.slnx`。已验证的 SDK 为 `10.0.404`。锁文件包含 SDK 对应的 AOT 工具版本，若其他 SDK 补丁版本导致锁定还原失败，请参阅[依赖维护说明](docs/ui.md#依赖维护)。
 
@@ -70,6 +73,6 @@ dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true -p:AdminBuild=true
 ```
 
-输出为 `artifacts/admin/AwA.RamMap.Admin.exe`。管理员版在 [应用清单](src/AwA.RamMap/admin.manifest) 中声明 `requireAdministrator`。Windows 根据账户和 UAC 策略决定是否显示提示；程序不修改系统策略。普通版及 Debug 保持 `asInvoker`。打开外部快照建议使用普通版。
+输出为 `artifacts/admin/AwA.RamMap.Admin.exe`。管理员版在 [应用清单](src/AwA.RamMap/admin.manifest) 中声明 `requireAdministrator`。Windows 根据账户和 UAC 策略决定是否显示提示；程序不修改系统策略。普通 Release 版保持 `asInvoker`。打开外部快照建议使用普通版。
 
 [UI 接入、依赖与上游文档](docs/ui.md)
