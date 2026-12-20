@@ -67,12 +67,18 @@ try
         var groups = loaded.CountByState(2).PrivateByProcess;
         Check(groups[0]![6] == 1 && groups[1]![state] == 1 && groups[1]!.Sum() == 1, "私有页分组错误。");
     }
+    var scoped = new PageSelection(loaded, processIndex: 0);
+    Check(scoped.Count == 1 && scoped.ReadBatch(0, snapshot.Ranges).Single().Index == 0,
+        "进程筛选不得包含同编号文件、未知归属或其他进程的页。");
+    Check(new PageSelection(loaded, state: 7, processIndex: 1).ReadBatch(0, snapshot.Ranges).Single().Address == 69632 &&
+        new PageSelection(loaded, state: 6, processIndex: 1).Count == 0, "进程与状态组合筛选错误。");
     Reject(() => SnapshotFile.Save(path, snapshot with { Processes = [snapshot.Processes[0] with { SessionId = -1 }] }));
     File.WriteAllText(path, File.ReadAllText(path).Replace(",\"SessionId\":0", ""));
     Check(SnapshotFile.Open(path).Processes[0].SessionId is null, "旧快照会话不应补零。");
     SnapshotFile.Save(path, snapshot with { PageMap = new PhysicalPageMap(map.Flags, null) });
     var legacy = SnapshotFile.Open(path).PageMap!;
     Check(legacy.CountByState(1).PrivateByProcess[0] is null, "缺少归属信息不应补零。");
+    Check(new PageSelection(legacy, processIndex: 0).Count == 0, "无归属数据不能匹配进程。");
     Check(!legacy.HasDetails && legacy.Priority(2) is null && legacy.IsImage(1) is null, "旧快照不应补造属性。");
     Reject(() => new PhysicalPageMap(map.Flags, new byte[2]).Validate(snapshot));
     map.Set(0, 0x60, 0, 2);

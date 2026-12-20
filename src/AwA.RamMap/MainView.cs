@@ -348,6 +348,12 @@ internal sealed partial class MainView(Window window) : Component
             Striped = true,
             Bordered = true
         };
+        if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = OpenProcessPages;
+            grid.OnRowActivated = (_, index) => OpenProcessPages(index);
+        }
         var table = new Div
         {
             Ref = viewport.Container,

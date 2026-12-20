@@ -47,20 +47,32 @@ internal sealed partial class MainView
             Style = "display:flex;gap:8px;margin-left:auto;",
             Children = [
                 filter(UseOptions, currentSelection.Use, use => _ = FilterPagesAsync(use, currentSelection.State)),
-                filter(StateOptions, currentSelection.State, state => _ = FilterPagesAsync(currentSelection.Use, state))
+                filter(StateOptions, currentSelection.State, state =>
+                    _ = FilterPagesAsync(currentSelection.Use, state, currentSelection.ProcessIndex))
             ]
         };
     }
 
-    private async Task FilterPagesAsync(int use, int state)
+    private void OpenProcessPages(int rowIndex)
+    {
+        if (busy || tables?.Snapshot.PageMap is not { HasDetails: true } || filteredProcesses is null ||
+            (uint)rowIndex >= (uint)filteredProcesses.Length) return;
+        // Arc 返回的是当前筛选结果的原始行号，页归属则引用快照中未筛选的进程数组。
+        var row = filteredProcesses[rowIndex];
+        int owner = Array.IndexOf(tables.Rows(MemoryPage.Processes), row);
+        if (owner >= 0) _ = FilterPagesAsync(0, -1, owner);
+    }
+
+    private async Task FilterPagesAsync(int use, int state, int? processIndex = null)
     {
         if (busy || tables?.Snapshot.PageMap is not { } pages || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        bool fromProcess = current == MemoryPage.Processes;
         busy = true;
         Invalidate();
         PageSelection filtered;
         try
         {
-            filtered = await Task.Run(() => new PageSelection(pages, use, state));
+            filtered = await Task.Run(() => new PageSelection(pages, use, state, processIndex));
         }
         catch (Exception ex)
         {
@@ -79,7 +91,8 @@ internal sealed partial class MainView
             selection = filtered;
             SetBatch(0);
             busy = false;
-            Invalidate();
+            if (fromProcess && current == MemoryPage.Processes) SwitchPage(MemoryPage.Pages);
+            else Invalidate();
         });
     }
 
@@ -119,6 +132,12 @@ internal sealed partial class MainView
                             Children = ["用途统计"],
                             OnClick = _ => { showUsage = true; SwitchPage(MemoryPage.Overview); }
                         },
+                        selection?.ProcessIndex is int owner ? new Button
+                        {
+                            Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
+                            Children = [$"PID {tables!.Snapshot.Processes[owner].Id}", new Svg(ArcIcons.X) { Width = 14, Height = 14 }],
+                            OnClick = e => _ = FilterPagesAsync(-1, selection.State)
+                        } : new Div(),
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",

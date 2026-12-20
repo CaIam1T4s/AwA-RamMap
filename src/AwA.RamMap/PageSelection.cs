@@ -9,28 +9,35 @@ internal sealed class PageSelection
     private readonly int[]? ends;
     public int Use { get; }
     public int State { get; }
+    public int? ProcessIndex { get; }
     public int Count => ends is null ? pages.Count : ends[^1];
     public int BatchCount => (Count + BatchSize - 1) / BatchSize;
 
-    public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1)
+    public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null)
     {
         this.pages = pages;
-        Use = use;
+        ProcessIndex = processIndex;
+        Use = processIndex is null ? use : 0;
         State = state;
-        if ((use < 0 && state < 0) || pages.Count == 0) return;
+        if ((Use < 0 && State < 0) || pages.Count == 0) return;
         ends = new int[(pages.Count + BlockSize - 1) / BlockSize];
         int count = 0;
         for (int block = 0; block < ends.Length; block++)
         {
             int end = Math.Min((block + 1) * BlockSize, pages.Count);
             for (int i = block * BlockSize; i < end; i++)
-                if (Matches(pages.Flags[i])) count++;
+                if (Matches(i)) count++;
             ends[block] = count;
         }
     }
 
-    private bool Matches(byte flags) => (Use < 0 || PhysicalPages.Use(flags) == Use)
-        && (State < 0 || PhysicalPages.State(flags) == State);
+    private bool Matches(int index)
+    {
+        byte flags = pages.Flags[index];
+        return (Use < 0 || PhysicalPages.Use(flags) == Use)
+            && (State < 0 || PhysicalPages.State(flags) == State)
+            && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex);
+    }
 
     public IEnumerable<(int Index, ulong Address)> ReadBatch(int batch, PhysicalRange[] ranges)
     {
@@ -71,7 +78,7 @@ internal sealed class PageSelection
             int limit = Math.Min((block + 1) * BlockSize, pages.Count);
             for (int i = block * BlockSize; i < limit && start < end; i++)
             {
-                if (!Matches(pages.Flags[i])) continue;
+                if (!Matches(i)) continue;
                 if (skip > 0)
                 {
                     skip--;
