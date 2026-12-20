@@ -16,7 +16,7 @@ internal sealed partial class MainView
 
     private string PageHint() => selection is not null ? "没有匹配的物理页。"
         : snapshotName is not null ? "此快照不含物理页数据。"
-        : busy ? "正在采集…" : "需管理员权限。仅手动采集时临时启用分析与调试权限。";
+        : busy ? "正在采集…" : "未获取物理页，请刷新重试。";
 
     private void SetBatch(int index)
     {
@@ -113,12 +113,6 @@ internal sealed partial class MainView
                 {
                     Style = "display:flex;align-items:center;flex-shrink:0;padding:6px;gap:6px;",
                     Children = [
-                        new Button
-                        {
-                            Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
-                            Disabled = busy || snapshotName is not null,
-                            Children = ["采集物理页"], OnClick = e => _ = RunAsync(Operation.CapturePages)
-                        },
                         selection is null ? new Div() : new Button
                         {
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
@@ -128,7 +122,7 @@ internal sealed partial class MainView
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",
-                            Children = [selection is null ? "采集后可查看用途与页面状态交叉表。"
+                            Children = [selection is null ? PageHint()
                                 : $"{selection.Count:N0} / {tables!.Snapshot.PageMap!.Count:N0} 页 · 组内排序"]
                         }
                     ]

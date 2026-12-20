@@ -56,7 +56,7 @@
 
 ## 物理页与用途统计
 
-[MainView.Pages.cs](../src/AwA.RamMap/MainView.Pages.cs) 提供手动采集入口。只在用户点击「采集物理页」时通过 [MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 在临时令牌上启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`。普通刷新、清理后刷新和离线查看不会请求逐页权限。
+启动、刷新、清理后刷新和返回实时视图均通过 `MemorySnapshot.Capture` 在后台自动查询物理页。[MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 只在查询期间为临时令牌启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`，不另行请求提升。逐页查询失败时显示错误 Toast，并保留本次常规数据，不沿用旧页。打开快照只读取文件，不补采本机物理页。
 
 [PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未分配统计。
 
@@ -64,7 +64,7 @@
 
 `.awaram` 保留 `CompressedPages`，增加可选的 `CompressedPageDetails`。两个 Brotli 块分别按物理范围校验解码长度，上限为 64 MiB 和 192 MiB。仅有分类的旧快照仍可查看。可运行 [离线测试](../tests/PhysicalPages/Program.cs) 检查进程与文件归属、优先级、旧数据兼容性和无效索引拒绝逻辑。
 
-[SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页的两个 Arc `Select` 分别筛选用途和状态，条件同时生效。[PageSelection.cs](../src/AwA.RamMap/PageSelection.cs) 在后台按每 512 页记录累计匹配数，256 GiB 的索引最多占 512 KiB，未筛选时不建索引。翻页时二分定位命中块，只创建当前组最多 256 条表格行。物理地址按原始页索引和物理范围分段计算，跳过地址空洞。更换数据源后重置筛选，保存快照不裁剪原始数据。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，普通刷新后不再显示旧物理页。
+[SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页的两个 Arc `Select` 分别筛选用途和状态，条件同时生效。[PageSelection.cs](../src/AwA.RamMap/PageSelection.cs) 在后台按每 512 页记录累计匹配数，256 GiB 的索引最多占 512 KiB，未筛选时不建索引。翻页时二分定位命中块，只创建当前组最多 256 条表格行。物理地址按原始页索引和物理范围分段计算，跳过地址空洞。更换数据源后重置筛选，保存快照不裁剪原始数据。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，刷新后仍可查看新采集的物理页，切换到旧快照后不再显示本机物理页。
 
 ## 文件映射工作集
 

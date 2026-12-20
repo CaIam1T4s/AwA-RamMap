@@ -33,6 +33,10 @@ var map = new PhysicalPageMap(new byte[5], new byte[5 * PhysicalPageMap.DetailBy
 var snapshot = new MemorySnapshot(DateTime.Now, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 },
     null, [new ProcessMemory("sample", 900, 4096, 4096, 4096, SessionId: 0)], [new(0, 8192), new(65536, 12288)], null)
     { PageMap = map };
+// 缺失物理范围在任何系统调用前被拒绝，验证自动采集的降级路径。
+var partial = (snapshot with { Ranges = [] }).CapturePhysicalPages();
+Check(partial.PageMap is null && partial.PageError is not null && partial.Processes == snapshot.Processes,
+    "物理页不可用时应保留常规数据并丢弃旧页。");
 var processes = new Dictionary<ulong, ushort> { [42] = 1 };
 var files = new Dictionary<ulong, ushort>();
 PhysicalPages.Decode(map, 0, 0x60 | (42UL << 9), 0, processes, files);

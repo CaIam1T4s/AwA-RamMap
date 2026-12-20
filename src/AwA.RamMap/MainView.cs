@@ -11,7 +11,7 @@ internal sealed partial class MainView(Window window) : Component
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
-    private enum Operation { Refresh, Open, Save, CapturePages }
+    private enum Operation { Refresh, Open, Save }
     private bool busy;
     private readonly ToastStore notifications = new();
     private string? snapshotName;
@@ -54,12 +54,11 @@ internal sealed partial class MainView(Window window) : Component
         var previous = tables?.Snapshot;
         bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
-        if (action == Operation.CapturePages && snapshotName is not null) return;
         busy = true;
         string label = cleanup is null ? action switch
         {
             Operation.Open => "打开快照", Operation.Save => "保存快照",
-            Operation.CapturePages => "采集物理页", _ => "刷新"
+            _ => "刷新"
         } : $"清空{cleanup.Name}";
         var progress = notifications.Show(new ToastOptions
         {
@@ -73,7 +72,7 @@ internal sealed partial class MainView(Window window) : Component
         string? failure = null;
         try
         {
-            if (action is Operation.Refresh or Operation.CapturePages)
+            if (action == Operation.Refresh)
             {
                 if (cleanup is not null)
                 {
@@ -81,13 +80,9 @@ internal sealed partial class MainView(Window window) : Component
                     success = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() =>
-                {
-                    var data = MemorySnapshot.Capture(includeFiles);
-                    if (action == Operation.CapturePages)
-                        data = data with { PageMap = PhysicalPages.Capture(data) };
-                    return SnapshotTables.FromSnapshot(data);
-                });
+                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles)));
+                if (next.Snapshot.PageError is { } error)
+                    failure = $"物理页采集失败，已更新常规数据：{error}";
             }
             else
             {
@@ -133,7 +128,7 @@ internal sealed partial class MainView(Window window) : Component
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
                 UpdateFileRows();
-                showUsage = next.Snapshot.PageMap is not null;
+                showUsage = next.Snapshot.PageMap is not null && (previous?.PageMap is null || showUsage);
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
                 SetBatch(0);
             }

@@ -18,6 +18,8 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
     public FileWorkingSets? WorkingSets { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public PhysicalPageMap? PageMap { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PageError { get; init; }
 
     public static MemorySnapshot Capture(bool includeFiles = false)
     {
@@ -30,14 +32,31 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
         var lists = ReadPageLists();
         var processes = ReadProcesses();
         var files = includeFiles ? FileWorkingSets.Capture(processes) : null;
+        PhysicalRange[] ranges;
         try
         {
-            return new(time, memory, lists, processes, ReadPhysicalRanges(), null) { WorkingSets = files };
+            ranges = ReadPhysicalRanges();
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // 固件资源映射不可读时仍可查看其他统计。
-            return new(time, memory, lists, processes, [], ex.Message) { WorkingSets = files };
+            return new(time, memory, lists, processes, [], ex.Message) { WorkingSets = files, PageError = ex.Message };
+        }
+        var snapshot = new MemorySnapshot(time, memory, lists, processes, ranges, null) { WorkingSets = files };
+        return snapshot.CapturePhysicalPages();
+    }
+
+    internal MemorySnapshot CapturePhysicalPages()
+    {
+        try
+        {
+            return this with { PageMap = PhysicalPages.Capture(this), PageError = null };
+        }
+        catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or InvalidDataException
+            or InvalidOperationException or NotSupportedException or System.Security.SecurityException)
+        {
+            // 逐页接口不可用时仍发布本次常规数据，绝不混入上一次的物理页。
+            return this with { PageMap = null, PageError = ex.Message };
         }
     }
 
