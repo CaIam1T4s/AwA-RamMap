@@ -25,6 +25,7 @@ internal sealed partial class MainView(Window window) : Component
     protected override void OnMount()
     {
         ArcTheme.Attach(Root!);
+        if (Root!.Host is { } host) host.Pipeline.ScrollbarStyle = ScrollbarStyle.Overlay;
         window.NonClientHitTest = HitTest;
         window.StateChanged += UpdateCaption;
         Root!.LayoutCompleted += UpdateSize;
@@ -34,6 +35,7 @@ internal sealed partial class MainView(Window window) : Component
     protected override void OnUnmount()
     {
         Root!.LayoutCompleted -= UpdateSize;
+        viewport.Detach();
         window.StateChanged -= UpdateCaption;
         window.NonClientHitTest = null;
     }

@@ -61,8 +61,11 @@ public sealed class RamMapApplication : Application
                 [data-slot="arc-table-header"] [data-slot="arc-table-resize-handle"]:hover {
                     background-color: var(--arc-accent) !important;
                 }
-                [data-slot="arc-table-scroller"], [data-slot="arc-table-body"] {
-                    scrollbar-color: var(--arc-text-muted) var(--arc-surface-muted);
+                [data-slot="arc-table-scroller"] { overflow: hidden; }
+                [data-slot="arc-table-header"] { overflow-x: hidden; }
+                [data-slot="arc-table-body"] {
+                    overflow-x: auto;
+                    scrollbar-color: var(--arc-text-muted) transparent;
                 }
                 [data-slot="arc-title-bar"] { height: 37px; }
                 [data-caption-style="windows"] > button { height: var(--arc-control-sm); }

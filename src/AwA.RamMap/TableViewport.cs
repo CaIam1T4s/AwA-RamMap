@@ -7,7 +7,8 @@ namespace AwA.RamMap;
 internal sealed class TableViewport
 {
     private const int Border = 2;
-    private const int Scrollbar = 14;
+    private ScrollController? bodyScroll;
+    private ScrollController? headerScroll;
 
     public Ref<Element> Container { get; } = new();
     public int BodyHeight { get; private set; } = 300;
@@ -44,37 +45,53 @@ internal sealed class TableViewport
         var bounds = container.BoundingRect;
         if (bounds.Width <= Border || bounds.Height <= Border) return false;
 
-        // 表体滚动条会占用横向空间，让表头的弹性布局使用同样的可用宽度。
         var body = strip.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-body");
-        var row = body?.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-row");
-        int gutter = row is null ? 0 : (int)Math.Max(0, Math.Round(strip.BoundingRect.Width - row.BoundingRect.Width));
-        SetPixels(header, "padding-right", gutter);
-
-        bool changed = FitColumns(columns, (int)bounds.Width - Border - gutter);
-
-        // 使用实际列宽计算滚动范围，不让窄窗口压缩到低于列下限。
-        double required = gutter;
+        if (body is null) return false;
+        // 表体保持视口宽度，只有行内容可以超宽，纵向滑块始终在可见区域右侧。
+        SetMinimum(strip, "0px");
+        int width = (int)bounds.Width - Border;
+        bool changed = FitColumns(columns, width);
+        double required = 0;
         for (int i = 0; i < columns.Length; i++)
         {
             var cell = header.ElementChildren[i];
             bool flexible = cell.HasClass("flex-1") && cell.GetStyleOverride("width") is null;
             required += flexible ? columns[i].MinWidth ?? 0 : cell.BoundingRect.Width;
         }
-        int minimum = (int)Math.Ceiling(required);
-        SetPixels(strip, "min-width", minimum);
+        string? minimum = required > width ? $"{Math.Ceiling(required)}px" : null;
+        foreach (var row in body.ElementChildren)
+            SetMinimum(row, minimum);
 
-        int horizontal = minimum > bounds.Width - Border ? Scrollbar : 0;
-        int height = Math.Max(100, (int)(bounds.Height - header.BoundingRect.Height) - Border - horizontal);
+        if (bodyScroll != body.ScrollController || headerScroll != header.ScrollController)
+        {
+            Detach();
+            bodyScroll = body.ScrollController;
+            headerScroll = header.ScrollController;
+            bodyScroll.Scrolled += SyncHeader;
+        }
+        SyncHeader();
+        int height = Math.Max(100, (int)(bounds.Height - header.BoundingRect.Height) - Border);
         if (height == BodyHeight) return changed;
         BodyHeight = height;
         return true;
     }
 
-    private static void SetPixels(Element element, string property, int pixels)
+    public void Detach()
     {
-        string value = $"{pixels}px";
-        if (element.GetStyleOverride(property) != value)
-            element.SetStyleOverride(property, value);
+        if (bodyScroll is not null) bodyScroll.Scrolled -= SyncHeader;
+        bodyScroll = headerScroll = null;
+    }
+
+    private void SyncHeader(ScrollEvent? _ = null)
+    {
+        if (bodyScroll is not null && headerScroll is not null && headerScroll.OffsetX != bodyScroll.OffsetX)
+            headerScroll.JumpTo(bodyScroll.OffsetX, 0);
+    }
+
+    private static void SetMinimum(Element element, string? value)
+    {
+        if (element.GetStyleOverride("min-width") != value)
+            element.SetStyleOverride("min-width", value);
     }
 
     private static Element? FindHeader(Element parent)
