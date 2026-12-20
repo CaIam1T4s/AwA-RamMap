@@ -14,7 +14,7 @@ static void Reject(Action action)
 
 var map = new PhysicalPageMap(new byte[5], new byte[5 * PhysicalPageMap.DetailBytes]);
 var snapshot = new MemorySnapshot(DateTime.Now, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 },
-    null, [new ProcessMemory("sample", 900, 4096, 4096, 4096)], [new(0, 8192), new(65536, 12288)], null)
+    null, [new ProcessMemory("sample", 900, 4096, 4096, 4096, SessionId: 0)], [new(0, 8192), new(65536, 12288)], null)
     { PageMap = map };
 var processes = new Dictionary<ulong, ushort> { [42] = 1 };
 var files = new Dictionary<ulong, ushort>();
@@ -32,10 +32,26 @@ string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.awaram");
 try
 {
     SnapshotFile.Save(path, snapshot);
-    var loaded = SnapshotFile.Open(path).PageMap!;
+    var restored = SnapshotFile.Open(path);
+    Check(restored.Processes[0].SessionId == 0, "会话 0 不应被视作未知。");
+    var loaded = restored.PageMap!;
     Check(loaded.Flags.SequenceEqual(map.Flags) && loaded.Details!.SequenceEqual(map.Details!), "快照往返错误。");
+    var (usage, owners) = loaded.CountByState(2);
+    Check(usage[0, 6] == 2 && usage[1, 2] == 2 && usage[PhysicalPages.Uses.Length, 1] == 1, "用途或状态合计错误。");
+    Check(owners[0] is { } first && first[6] == 1 && first.Sum() == 1 && owners[1] is null,
+        "文件页、空闲页和无归属页不能计入私有页。");
+    foreach (int state in new[] { 2, 3, 4, 5, 7 })
+    {
+        loaded.Set(3, (byte)(state << 4), 0, 2);
+        var groups = loaded.CountByState(2).PrivateByProcess;
+        Check(groups[0]![6] == 1 && groups[1]![state] == 1 && groups[1]!.Sum() == 1, "私有页分组错误。");
+    }
+    Reject(() => SnapshotFile.Save(path, snapshot with { Processes = [snapshot.Processes[0] with { SessionId = -1 }] }));
+    File.WriteAllText(path, File.ReadAllText(path).Replace(",\"SessionId\":0", ""));
+    Check(SnapshotFile.Open(path).Processes[0].SessionId is null, "旧快照会话不应补零。");
     SnapshotFile.Save(path, snapshot with { PageMap = new PhysicalPageMap(map.Flags, null) });
     var legacy = SnapshotFile.Open(path).PageMap!;
+    Check(legacy.CountByState(1).PrivateByProcess[0] is null, "缺少归属信息不应补零。");
     Check(!legacy.HasDetails && legacy.Priority(2) is null && legacy.IsImage(1) is null, "旧快照不应补造属性。");
     Reject(() => new PhysicalPageMap(map.Flags, new byte[2]).Validate(snapshot));
     map.Set(0, 0x60, 0, 2);

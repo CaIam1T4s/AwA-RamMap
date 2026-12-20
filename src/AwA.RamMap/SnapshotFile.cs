@@ -102,7 +102,7 @@ internal static class SnapshotFile
             throw new InvalidDataException("快照的页面列表无效。");
 
         var ids = new HashSet<int>();
-        if (snapshot.Processes is null || snapshot.Processes.Any(p => p is null || p.Id <= 0 || !ids.Add(p.Id) ||
+        if (snapshot.Processes is null || snapshot.Processes.Any(p => p is null || p.Id <= 0 || p.SessionId < 0 || !ids.Add(p.Id) ||
             string.IsNullOrEmpty(p.Name) || p.WorkingSet < 0 || p.PrivateBytes < 0 || p.PeakWorkingSet < 0))
             throw new InvalidDataException("快照的进程数据无效。");
 

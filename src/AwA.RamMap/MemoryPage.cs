@@ -31,7 +31,9 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Overview = new("使用统计",
         ("内存指标", 130), ("大小 (MiB)", 130), ("页数", 112));
     public static readonly MemoryPage Processes = new("进程",
-        ("进程名称", 155), ("PID", 84), ("工作集 (MiB)", 148), ("私有提交 (MiB)", 162), ("峰值工作集 (MiB)", 182));
+        ("进程名称", 155), ("PID", 84), ("会话 ID", 132), ("工作集 (MiB)", 148), ("私有提交 (MiB)", 162),
+        ("峰值工作集 (MiB)", 182), ("私有物理 (MiB)", 162), ("私有活动 (MiB)", 162), ("私有备用 (MiB)", 162),
+        ("私有已修改 (MiB)", 182), ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
     public static readonly MemoryPage Pages = new("物理页",
@@ -88,9 +90,16 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         overview.Add(metric("已提交", m.CommitTotal));
         overview.Add(metric("提交上限", m.CommitLimit));
         tables.rows[MemoryPage.Overview] = [.. overview];
-        tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select(p =>
-            MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.Id.ToString(), MiB(p.WorkingSet),
-                MiB(p.PrivateBytes), MiB(p.PeakWorkingSet)))];
+        var counts = snapshot.PageMap?.CountByState(snapshot.Processes.Length);
+        if (counts is { } summary) tables.BuildUsage(summary.Usage);
+        tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
+        {
+            var states = counts?.PrivateByProcess[index];
+            return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.Id.ToString(), p.SessionId?.ToString() ?? "—",
+                MiB(p.WorkingSet), MiB(p.PrivateBytes), MiB(p.PeakWorkingSet), PageMiB(states?.Sum()),
+                PageMiB(states?[6]), PageMiB(states?[2]), PageMiB(states?[3]), PageMiB(states?[4]),
+                PageMiB(states?[7]), PageMiB(states?[5]));
+        })];
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
             MemoryPage.Ranges.Row(range.Start.ToString(), $"0x{range.Start:X16}", $"0x{range.Start + (range.Length - 1):X16}",
                 (range.Length / 1048576d).ToString("N3"), (range.Length / (ulong)m.PageSize).ToString("N0")))];
@@ -100,7 +109,6 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
                 file.Path, Path.GetFileName(file.Path), size(file.Processes.Sum(p => (long)p.Pages)),
                 file.Processes.Length.ToString("N0"), file.Path))];
         }
-        if (snapshot.PageMap is { } pages) tables.BuildUsage(pages.Flags);
         return tables;
     }
 

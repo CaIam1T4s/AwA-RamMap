@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace AwA.RamMap;
 
-internal sealed record ProcessMemory(string Name, int Id, long WorkingSet, long PrivateBytes, long PeakWorkingSet);
+internal sealed record ProcessMemory(string Name, int Id, long WorkingSet, long PrivateBytes, long PeakWorkingSet, int? SessionId = null);
 internal readonly record struct PhysicalRange(ulong Start, ulong Length);
 internal sealed record PageLists(long Zeroed, long Free, long Modified, long ModifiedNoWrite, long Bad,
     long[] Standby, long[] Repurposed);
@@ -52,7 +52,7 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
                 {
                     if (process.Id != 0)
                         result.Add(new(process.ProcessName, process.Id, process.WorkingSet64,
-                            process.PrivateMemorySize64, process.PeakWorkingSet64));
+                            process.PrivateMemorySize64, process.PeakWorkingSet64, process.SessionId));
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
                 {
