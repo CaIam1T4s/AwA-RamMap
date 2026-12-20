@@ -25,7 +25,7 @@ internal sealed partial class MainView(Window window) : Component
     protected override void OnMount()
     {
         ArcTheme.Attach(Root!);
-        if (Root!.Host is { } host) host.Pipeline.ScrollbarStyle = ScrollbarStyle.Overlay;
+        if (Root!.Host is { } host) host.Pipeline.ScrollbarStyle = ScrollbarStyle.Classic;
         window.NonClientHitTest = HitTest;
         window.StateChanged += UpdateCaption;
         Root!.LayoutCompleted += UpdateSize;

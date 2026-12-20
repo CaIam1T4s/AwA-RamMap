@@ -7,6 +7,7 @@ namespace AwA.RamMap;
 internal sealed class TableViewport
 {
     private const int Border = 2;
+    private const int ThinGutter = 8; // AwAUI 0.2.26 的 scrollbar-width: thin
     private ScrollController? bodyScroll;
     private ScrollController? headerScroll;
 
@@ -49,7 +50,9 @@ internal sealed class TableViewport
         if (body is null) return false;
         // 表体保持视口宽度，只有行内容可以超宽，纵向滑块始终在可见区域右侧。
         SetMinimum(strip, "0px");
-        int width = (int)bounds.Width - Border;
+        // 表头和表体共用稳定的细滚动槽，按实际视口分配宽度，避免出现滚动条时重新分列。
+        int width = (int)bounds.Width - Border - ThinGutter;
+        if (width <= 0) return false;
         bool changed = FitColumns(columns, width);
         double required = 0;
         for (int i = 0; i < columns.Length; i++)
@@ -58,6 +61,9 @@ internal sealed class TableViewport
             bool flexible = cell.HasClass("flex-1") && cell.GetStyleOverride("width") is null;
             required += flexible ? columns[i].MinWidth ?? 0 : cell.BoundingRect.Width;
         }
+        // 收窄列后及时去掉横向滚动槽，避免两个方向的 auto 溢出相互触发。
+        string overflow = required > width ? "auto" : "hidden";
+        if (body.GetStyleOverride("overflow-x") != overflow) body.SetStyleOverride("overflow-x", overflow);
         string? minimum = required > width ? $"{Math.Ceiling(required)}px" : null;
         foreach (var row in body.ElementChildren)
             SetMinimum(row, minimum);

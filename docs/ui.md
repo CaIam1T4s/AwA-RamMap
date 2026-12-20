@@ -25,7 +25,7 @@
 
 窗口使用 `WindowDecorations.None` 关闭系统标题栏，仅显示紧凑的 Arc `TitleBar`。非最大化时保留 5 个逻辑像素的边缘缩放区。`ThemeSwitcher` 放在 `Actions` 中，位于最小化按钮左侧。系统按钮跟随 Arc 小号控件高度，标题栏上、下、右侧均保留 4px 内边距，底部操作区使用 6px 内边距。标题栏根据实际控件边界划分拖动区和按钮区，窗口状态变化时同步最大化/还原图标。
 
-应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。窗口使用 AwAUI 的 `ScrollbarStyle.Overlay`。表格横、纵滚动条都浮在 `arc-table-body` 的可见边缘，空闲时淡出。滑块使用 `--arc-text-muted`，轨道透明。
+应用启动默认使用浅色，点击标题栏的太阳/月亮按钮切换当前会话的主题。新增视图优先使用 `bg-surface`、`text-secondary`、`border-border` 等主题类，避免硬编码浅色背景与文字颜色。保留 Arc `Table` 内置的表体滚动控制器，使用 AwAUI `ScrollbarStyle.Classic` 与 `scrollbar-width: thin`。当前版本的 `Overlay` 空闲后会淡出，没有常显选项。横、纵滚动条在溢出时常显于 `arc-table-body` 的可见边缘，滑块使用 `--arc-text-muted`，轨道透明。
 
 ## 窗口尺寸与表格
 
@@ -33,7 +33,7 @@
 
 表格使用 Arc `Table`，外层内容区不滚动。参考 [Arc Gallery 的 Table 示例](https://github.com/AwAUI/AwA.Arc/blob/main/samples/AwA.Arc.Gallery/Demos/Components/TableDemo.cs)，点击表头文字排序，拖动表头右边缘调整列宽，刷新当前页保留调整。Arc 0.1.17 的空手柄在此布局下实测高度为零，因此给原生手柄设置 8 × 32 的命中区域，右缘覆盖表头分隔线，悬停时使用主题强调色。窄窗口下拖动表格底部滚动条查看右侧列。
 
-[TableViewport.cs](../src/AwA.RamMap/TableViewport.cs) 在 `LayoutCompleted` 时测量表格可用区域。表体与表头等宽，滚动条不占用布局空间。取消外层 `arc-table-scroller` 的横向滚动，只在超宽时给表体的行设置最小宽度；通过 `ScrollController` 将表体横向偏移同步到表头，避免纵向滚动条随宽表移出视口。窗口尺寸变化时，在各列最小宽度上均摊余量，末列用 Arc 弹性布局填充剩余空间。这样拖动中间列时左侧列不会反向缩放，Arc 自身记录的手动列宽优先于初始值。已调整的列按实际宽度参与横向滚动范围计算。升级 Arc 后应在 960 × 540 和 560 × 520 下检查列对齐、拖动、刷新和最右列的可见性，并确认 `data-slot`、`flex-1` 未变化。固定宽度调整窗口高度，检查滚动条出现前后列边界不动；横向滚到任一端时，纵向滑块均应位于视口右侧。
+[TableViewport.cs](../src/AwA.RamMap/TableViewport.cs) 在 `LayoutCompleted` 时测量表格可用区域。表头和表体使用相同的 `scrollbar-gutter: stable`，固定预留 8px 纵向细槽，改变高度时不重新分配列宽。横向内容能放下时关闭横向滚动，避免两个方向的滚动槽相互触发。取消外层 `arc-table-scroller` 的横向滚动，只在超宽时给表体的行设置最小宽度；通过 `ScrollController` 将表体横向偏移同步到表头，避免纵向滚动条随宽表移出视口。窗口尺寸变化时，在各列最小宽度上均摊余量，末列用 Arc 弹性布局填充剩余空间。这样拖动中间列时左侧列不会反向缩放，Arc 自身记录的手动列宽优先于初始值。已调整的列按实际宽度参与横向滚动范围计算。升级 Arc 后应在 960 × 540 和 560 × 520 下检查列对齐、拖动、刷新和最右列的可见性，并确认 `data-slot`、`flex-1` 未变化。固定宽度调整窗口高度，检查滚动条出现前后列边界不动；横向滚到任一端时，纵向滑块均应位于视口右侧。
 
 ## 渲染与性能
 
