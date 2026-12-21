@@ -19,6 +19,7 @@ internal sealed partial class MainView(Window window) : Component
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
 
+    private readonly Ref<Element> searchHost = new();
     private readonly Ref<Element> titleRegion = new();
     private readonly Ref<Element> themeButton = new();
 
@@ -29,12 +30,14 @@ internal sealed partial class MainView(Window window) : Component
         window.NonClientHitTest = HitTest;
         window.StateChanged += UpdateCaption;
         Root!.LayoutCompleted += UpdateSize;
+        Root.Input.PreviewKeyDown += HandleShortcut;
         Refresh();
     }
 
     protected override void OnUnmount()
     {
         Root!.LayoutCompleted -= UpdateSize;
+        Root.Input.PreviewKeyDown -= HandleShortcut;
         viewport.Detach();
         window.StateChanged -= UpdateCaption;
         window.NonClientHitTest = null;
@@ -51,6 +54,29 @@ internal sealed partial class MainView(Window window) : Component
             InvalidateFromLayout();
         }
         else if (viewport.Measure(GridPage.Columns)) InvalidateFromLayout();
+    }
+
+    private void HandleShortcut(KeyEvent e)
+    {
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || pendingCleanup is not null) return;
+        if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
+            Refresh();
+        else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
+            (current == MemoryPage.Processes || current == MemoryPage.Files) && searchHost.Current is { } host &&
+            FindInput(host) is { } input && input.Focus())
+            input.SelectAll();
+        else return;
+        e.PreventDefault();
+        e.StopPropagation();
+    }
+
+    // Arc 0.1.17 的 SearchField 未公开内部输入框引用，只在搜索容器内定位原生输入框。
+    private static InputElement? FindInput(Element root)
+    {
+        if (root is InputElement input) return input;
+        foreach (var child in root.ElementChildren)
+            if (FindInput(child) is { } nested) return nested;
+        return null;
     }
 
     private void Refresh() => _ = RunAsync(Operation.Refresh);
@@ -218,7 +244,8 @@ internal sealed partial class MainView(Window window) : Component
                 Class = "bg-surface",
                 Style = "display:flex;align-items:center;flex-shrink:0;padding:4px 12px;",
                 Children = [
-                    Menu("文件", new ArcMenuItem("refresh", "刷新", IsEnabled: !busy, OnClick: Refresh),
+                    Menu("文件", new ArcMenuItem("refresh", snapshotName is null ? "刷新" : "返回实时",
+                            Shortcut: snapshotName is null ? "F5" : null, IsEnabled: !busy, OnClick: Refresh),
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
@@ -312,13 +339,14 @@ internal sealed partial class MainView(Window window) : Component
         Invalidate();
     }
 
-    private static Node SearchFilter(string query, Action<string> setQuery, string hint, int matches, int total) => new Div
+    private Node SearchFilter(string query, Action<string> setQuery, string hint, int matches, int total) => new Div
     {
         Style = "flex:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;",
         Children = [
             new Badge { Children = [$"{matches} / {total}"] },
             new Div
             {
+                Ref = searchHost,
                 Style = "width:190px;flex-shrink:0;",
                 Children = [new SearchField
                 {

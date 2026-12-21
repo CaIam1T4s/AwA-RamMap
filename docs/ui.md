@@ -33,6 +33,8 @@
 
 内容区使用 Arc `Card`，外层布局节点保留固定外边距。进程和文件筛选共用 `SearchField` 的清除按钮和 `Badge` 计数。有物理页数据时，`SegmentedControl` 切换常规指标和用途统计。物理页用 `Pagination` 和小号 `NumberField` 导航，组号从 1 开始；`SiblingCount = 0` 为六位数组号和跳转框留出空间。升级后在最小窗口验证搜索清除、视图切换及首尾和中间组跳转。
 
+窗口快捷键使用 `Root.Input.PreviewKeyDown`，卸载时取消订阅。`F5` 仅刷新实时视图，`Ctrl+F` 在进程页和文件摘要页定位搜索框。Arc 0.1.17 的 `SearchField` 未暴露输入框引用，因此仅在搜索容器内查找 `InputElement`，用原生 `Focus`、`SelectAll` 处理。升级时验证焦点在表格和搜索框时均能刷新，重复搜索能直接替换旧条件，清空确认框内不会触发刷新。
+
 表格使用 Arc `Table`，外层内容区不滚动。参考 [Arc Gallery 的 Table 示例](https://github.com/AwAUI/AwA.Arc/blob/main/samples/AwA.Arc.Gallery/Demos/Components/TableDemo.cs)，点击表头文字排序，拖动表头右边缘调整列宽，刷新当前页保留调整。表头列宽手柄与表体行列分隔线均使用 Arc 原生样式。Arc 0.1.17 的空手柄在此布局下实测高度为零，仅用 `--arc-control-sm` 补足最小命中高度。只有表头支持拖动调宽，表体行间线不处理拖动。窄窗口下拖动表格底部滚动条查看右侧列。
 
 [TableViewport.cs](../src/AwA.RamMap/TableViewport.cs) 在 `LayoutCompleted` 时测量表格可用区域。Arc 默认外层横向滚动会把宽表的纵向滑块推到最后一列，因此仅调整溢出容器：由 `arc-table-body` 同时处理横向和纵向滚动，行可超宽，表头和表体都保持视口宽度。AwAUI 0.2.26 的 `Scrolled` 在帧末派发，不能用来同步当前帧的表头。使用 `Reactive.Effect` 订阅 `ReactiveOffsetX`，在绘制前更新表头位置，换表及卸载时释放绑定。窗口尺寸变化时，在各列最小宽度上均摊余量，末列用 Arc 弹性布局填充剩余空间。这样拖动中间列时左侧列不会反向缩放，Arc 自身记录的手动列宽优先于初始值。已调整的列按实际宽度参与横向滚动范围计算。升级 Arc 后应在 960 × 540 和 560 × 520 下检查列对齐、拖动、刷新和最右列的可见性，并确认 `data-slot`、`flex-1` 未变化。固定宽度调整窗口高度，检查滚动条出现前后列边界不动；在宽表中连续横向滚动或拖动滑块，检查表头和行的同列边界在移动过程中始终对齐，纵向滑块在滚动时始终位于视口右侧。
