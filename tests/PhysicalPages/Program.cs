@@ -183,7 +183,15 @@ Check(find("0x2000").Length == 0 && find("0x13000").Length == 0 && find("16", 6)
     "地址空洞、越界地址或状态不匹配不应命中。");
 Check(find("PID:900") is [0] && find("pid:90").Length == 0 && find("AMP") is [0], "进程查找错误。");
 Check(find("示例.DLL") is [2, 1] && find(@"C:\windows") is [2, 1], "路径查找或降序错误。");
-foreach (var invalid in new[] { "0x", "0xXYZ", "pid:0", "pid:abc", "18446744073709551615" })
+Check(find("0x1fff-0x10000") is [2, 1] && find("0x2000-0xffff").Length == 0 &&
+    find("0x2000-0x10fff", 2) is [2] && find("0x12fff-0xffffffffffffffff") is [4],
+    "物理地址范围应跳过空洞并包含与边界相交的页。");
+Check(find("VA:0x7fff00001fff") is [0] && find("va:0x0-0x7fffffffffff") is [0] &&
+    find("offset:0x0") is [2] && find("offset:0xfff-0x100000001000") is [2, 1], "用户地址或文件偏移范围匹配错误。");
+Check(new PageSelection(poolMap, search: new PageSearch(snapshot, "tag:Test")).Count == 1 &&
+    new PageSelection(poolMap, search: new PageSearch(snapshot, "tag:test")).Count == 0, "池标签应区分大小写。");
+foreach (var invalid in new[] { "0x", "0xXYZ", "pid:0", "pid:abc", "18446744073709551615",
+    "0x2-0x1", "0x1-", "va:12", "offset:0x1-0x2-0x3", "tag:", "tag:abcde", "tag:中文" })
 {
     try { find(invalid); throw new InvalidOperationException("错误接受了非法查找条件。"); }
     catch (ArgumentException) { }

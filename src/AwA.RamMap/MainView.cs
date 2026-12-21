@@ -16,6 +16,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private readonly ToastStore notifications = new();
     private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
+    private bool showSearchHelp;
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
 
@@ -59,7 +60,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
@@ -258,11 +259,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     CleanupMenu(),
                     Menu("设置", new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors)),
-                    Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
-                    {
-                        showAbout = true;
-                        Invalidate();
-                    })),
+                    Menu("帮助",
+                        new ArcMenuItem("search", "物理页查找说明", OnClick: () => { showSearchHelp = true; Invalidate(); }),
+                        new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () => { showAbout = true; Invalidate(); })),
                     current == MemoryPage.Pages && selection is not null ? PageFilters(selection)
                         : current == MemoryPage.Overview && tables?.Snapshot.PageMap is not null ? UsageToggle()
                         : current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
@@ -312,6 +311,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             },
             new ToastStack { Store = notifications, Position = ToastPosition.BottomRight },
             ColorDialog(),
+            SearchHelpDialog(),
             AboutDialog(),
             CleanupDialog()
         ]
@@ -409,6 +409,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Children = [grid]
         };
         if (current == MemoryPage.Pages) return PageContent(table);
+        if (current == MemoryPage.Ranges && snapshot.PageMap is not null)
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = OpenRangePages;
+        }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);
         if (current != MemoryPage.Overview) return table;

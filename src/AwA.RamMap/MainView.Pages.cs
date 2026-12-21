@@ -101,10 +101,18 @@ internal sealed partial class MainView
         if (owner >= 0) _ = FilterPagesAsync(0, -1, owner);
     }
 
+    private void OpenRangePages(int index)
+    {
+        if (busy || tables?.Snapshot is not { PageMap: { } pages } snapshot || (uint)index >= (uint)snapshot.Ranges.Length) return;
+        var range = snapshot.Ranges[index];
+        string query = $"0x{range.Start:X}-0x{range.Start + range.Length - 1:X}";
+        _ = UpdatePagesAsync(() => new PageSelection(pages, search: new PageSearch(snapshot, query)), selection?.Sort);
+    }
+
     private void BindPageSort(Table grid, PageSelection source)
     {
         var columns = MemoryPage.Pages.Columns;
-        if (tables?.Snapshot is { PageMap.FilePaths: not null } snapshot)
+        if (tables?.Snapshot is { PageMap.HasDetails: true } snapshot)
         {
             grid.SelectionMode = TableSelectionMode.Single;
             grid.SelectedIndexChanged = index =>
@@ -112,6 +120,11 @@ internal sealed partial class MainView
                 if (busy || index < 0 || index >= pageRows.Length) return;
                 var entry = source.ReadBatch(batch, snapshot.Ranges).ElementAt(index);
                 if (snapshot.PageMap.FilePath(entry.Index) is string path) _ = ShowPageFileAsync(path);
+                else if (snapshot.PageMap.ProcessIndex(entry.Index) is int owner)
+                {
+                    SetProcessQuery(snapshot.Processes[owner].Id.ToString());
+                    SwitchPage(MemoryPage.Processes);
+                }
             };
         }
         grid.SortDirection = TableSortDirection.None;
@@ -147,6 +160,27 @@ internal sealed partial class MainView
             source.FilePath, query.Length == 0 ? null : new PageSearch(snapshot, query),
             priority: source.Priority, image: source.Image), source.Sort);
     }
+
+    private Dialog SearchHelpDialog() => new()
+    {
+        Open = showSearchHelp,
+        OpenChanged = open => { showSearchHelp = open; Invalidate(); },
+        Children = [new DialogContent
+        {
+            CloseLabel = "关闭",
+            Children = [
+                new DialogTitle { Children = ["物理页查找"] },
+                new DialogDescription { Children = ["在物理页按 Ctrl+F，输入一项条件并按回车。查找会保留当前筛选，清空输入框可解除查找。"] },
+                new Div { Children = ["0x1000-0x2FFF　物理地址范围（含两端）"] },
+                new Div { Children = ["12345　十进制页框号"] },
+                new Div { Children = ["pid:900　进程 ID；普通文本匹配进程名或路径"] },
+                new Div { Children = ["va:0x12000　用户虚拟地址"] },
+                new Div { Children = ["offset:0x0-0xFFF　文件偏移（字节）"] },
+                new Div { Children = ["tag:Test　精确匹配 Pool Tag，区分大小写"] },
+                new DialogDescription { Children = ["地址和偏移均支持单值或范围，匹配与其相交的页。虚拟地址可在不同进程中重复。"] }
+            ]
+        }]
+    };
 
     private Div PageSearchBar(PageSelection source) => new()
     {
