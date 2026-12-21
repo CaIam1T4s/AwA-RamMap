@@ -8,8 +8,9 @@ namespace AwA.RamMap;
 internal static class SnapshotFile
 {
     public const string Extension = "awaram";
-    private const int Version = 1;
-    private const int MaxBytes = 16 * 1024 * 1024;
+    private const int MaxMetadata = 64 * 1024 * 1024;
+    private const int BlockSize = 1024 * 1024;
+    private static ReadOnlySpan<byte> Magic => "AwA-RamMap\u0002"u8;
     internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot,
         byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null);
 
@@ -21,15 +22,27 @@ internal static class SnapshotFile
         Validate(snapshot);
         var map = snapshot.PageMap;
         map?.Validate(snapshot);
-        var document = new Document("AwA-RamMap", Version, snapshot, Compress(map?.Flags), Compress(map?.Details), map?.FilePaths);
-        byte[] data = JsonSerializer.SerializeToUtf8Bytes(document, SnapshotJsonContext.Default.Document);
-        if (data.Length > MaxBytes) throw new InvalidDataException("快照超过 16 MiB 上限。");
+        var document = new Document("AwA-RamMap", 2, snapshot, PageFilePaths: map?.FilePaths);
+        byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(document, SnapshotJsonContext.Default.Document);
+        if (metadata.Length > MaxMetadata) throw new InvalidDataException("快照元数据超过 64 MiB 上限。");
 
         // 在同一目录写完再替换，失败时保留已有快照。
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, data);
+            using (var writer = new BinaryWriter(new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)))
+            {
+                writer.Write(Magic);
+                writer.Write(metadata.Length);
+                writer.Write(metadata);
+                writer.Write((byte)(map is null ? 0 : map.HasDetails ? 2 : 1));
+                if (map is not null)
+                {
+                    var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(BlockSize)];
+                    WriteColumn(writer, buffer, map.Flags);
+                    if (map.Details is not null) WriteColumn(writer, buffer, map.Details);
+                }
+            }
             File.Move(temporary, path, overwrite);
         }
         finally
@@ -41,17 +54,25 @@ internal static class SnapshotFile
     public static MemorySnapshot Open(string path)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length is <= 0 or > MaxBytes) throw new InvalidDataException("快照为空或超过 16 MiB。");
+        if (stream.Length is <= 0 or > 4L * 1024 * 1024 * 1024) throw new InvalidDataException("快照为空或超过 4 GiB。");
         Document? document;
         try
         {
+            Span<byte> prefix = stackalloc byte[Magic.Length];
+            if (stream.Read(prefix) == prefix.Length && prefix.SequenceEqual(Magic)) return ReadColumns(stream);
+            stream.Position = 0;
+            if (stream.Length > 16 * 1024 * 1024) throw new InvalidDataException("旧格式快照超过 16 MiB。");
             document = JsonSerializer.Deserialize(stream, SnapshotJsonContext.Default.Document);
+        }
+        catch (EndOfStreamException ex)
+        {
+            throw new InvalidDataException("快照不完整。", ex);
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException("文件不是有效的 AwA-RamMap 快照。", ex);
         }
-        if (document is not { Format: "AwA-RamMap", Version: Version, Snapshot: { } snapshot })
+        if (document is not { Format: "AwA-RamMap", Version: 1, Snapshot: { } snapshot })
             throw new InvalidDataException("不支持此快照格式或版本。");
 
         Validate(snapshot);
@@ -62,28 +83,78 @@ internal static class SnapshotFile
             return snapshot;
         }
         int count = PhysicalPages.ValidateRanges(snapshot);
+        if (count > 64 * 1024 * 1024) throw new InvalidDataException("旧格式快照超出物理页限制。");
         var map = new PhysicalPageMap(Decompress(compressed, count), document.CompressedPageDetails is { } details
             ? Decompress(details, checked(count * PhysicalPageMap.DetailBytes)) : null) { FilePaths = document.PageFilePaths };
         map.Validate(snapshot);
         return snapshot with { PageMap = map };
     }
 
-    private static byte[]? Compress(byte[]? data)
+    // 分列分块，避免整份压缩数据及其 Base64 副本同时驻留。
+    private static void WriteColumn(BinaryWriter writer, byte[] buffer, ReadOnlySpan<byte> data)
     {
-        if (data is null) return null;
-        using var buffer = new MemoryStream();
-        using (var zip = new BrotliStream(buffer, CompressionLevel.Fastest)) zip.Write(data);
-        return buffer.ToArray();
+        while (!data.IsEmpty)
+        {
+            int size = Math.Min(BlockSize, data.Length);
+            if (!BrotliEncoder.TryCompress(data[..size], buffer, out int written, quality: 1, window: 20))
+                throw new IOException("无法压缩物理页数据。");
+            writer.Write(written);
+            writer.Write(buffer, 0, written);
+            data = data[size..];
+        }
+    }
+
+    private static MemorySnapshot ReadColumns(Stream stream)
+    {
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        int length = reader.ReadInt32();
+        if (length is <= 0 or > MaxMetadata || length >= stream.Length - stream.Position)
+            throw new InvalidDataException("快照元数据长度无效。");
+        var document = JsonSerializer.Deserialize(reader.ReadBytes(length), SnapshotJsonContext.Default.Document);
+        if (document is not { Format: "AwA-RamMap", Version: 2, Snapshot: { } snapshot, CompressedPages: null, CompressedPageDetails: null })
+            throw new InvalidDataException("不支持此快照格式或版本。");
+        Validate(snapshot);
+        int columns = reader.ReadByte();
+        if (columns > 2 || columns < 2 && document.PageFilePaths is not null) throw new InvalidDataException("快照列无效。");
+        if (columns > 0)
+        {
+            int count = PhysicalPages.ValidateRanges(snapshot);
+            var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(BlockSize)];
+            var map = new PhysicalPageMap(ReadColumn(count), columns == 2 ? ReadColumn(count * PhysicalPageMap.DetailBytes) : null)
+                { FilePaths = document.PageFilePaths };
+            map.Validate(snapshot);
+            snapshot = snapshot with { PageMap = map };
+
+            byte[] ReadColumn(int size)
+            {
+                var data = GC.AllocateUninitializedArray<byte>(size);
+                for (int i = 0; i < size; i += BlockSize)
+                {
+                    int compressed = reader.ReadInt32();
+                    if (compressed <= 0 || compressed > buffer.Length) throw new InvalidDataException("快照块长度无效。");
+                    stream.ReadExactly(buffer.AsSpan(0, compressed));
+                    DecodeBlock(buffer.AsSpan(0, compressed), data.AsSpan(i, Math.Min(size - i, BlockSize)));
+                }
+                return data;
+            }
+        }
+        if (stream.Position != stream.Length) throw new InvalidDataException("快照存在多余数据。");
+        return snapshot;
     }
 
     private static byte[] Decompress(byte[] compressed, int size)
     {
         var data = new byte[size];
+        DecodeBlock(compressed, data);
+        return data;
+    }
+
+    private static void DecodeBlock(ReadOnlySpan<byte> compressed, Span<byte> data)
+    {
         using var decoder = new BrotliDecoder();
         var status = decoder.Decompress(compressed, data, out int consumed, out int written);
-        if (status != System.Buffers.OperationStatus.Done || consumed != compressed.Length || written != size)
+        if (status != System.Buffers.OperationStatus.Done || consumed != compressed.Length || written != data.Length)
             throw new InvalidDataException("快照中的物理页数据无效。");
-        return data;
     }
 
     private static void Validate(MemorySnapshot snapshot)

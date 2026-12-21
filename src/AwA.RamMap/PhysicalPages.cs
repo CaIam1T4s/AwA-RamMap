@@ -26,7 +26,7 @@ internal static partial class PhysicalPages
             end = range.Start + range.Length;
             count += range.Length / 4096;
         }
-        if (count > 64 * 1024 * 1024) throw new InvalidDataException("逐页采集目前最多支持 256 GiB 内存。");
+        if (count > 256 * 1024 * 1024) throw new InvalidDataException("逐页采集目前最多支持 1 TiB 内存。");
         return (int)count;
     }
 

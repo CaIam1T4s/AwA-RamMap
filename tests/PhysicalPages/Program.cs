@@ -200,7 +200,13 @@ try
     Check(new PageSelection(loaded, state: 7, processIndex: 1).ReadBatch(0, snapshot.Ranges).Single().Address == 69632 &&
         new PageSelection(loaded, state: 6, processIndex: 1).Count == 0, "进程与状态组合筛选错误。");
     Reject(() => SnapshotFile.Save(path, snapshot with { Processes = [snapshot.Processes[0] with { SessionId = -1 }] }));
-    File.WriteAllText(path, File.ReadAllText(path).Replace(",\"SessionId\":0", ""));
+    byte[] saved = File.ReadAllBytes(path);
+    File.WriteAllBytes(path, saved[..^1]);
+    Reject(() => SnapshotFile.Open(path));
+    File.WriteAllBytes(path, [.. saved, 0]);
+    Reject(() => SnapshotFile.Open(path));
+    var old = new SnapshotFile.Document("AwA-RamMap", 1, snapshot);
+    File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(old, SnapshotJsonContext.Default.Document).Replace(",\"SessionId\":0", ""));
     Check(SnapshotFile.Open(path).Processes[0].SessionId is null, "旧快照会话不应补零。");
     SnapshotFile.Save(path, snapshot with { PageMap = new PhysicalPageMap(map.Flags, null) });
     var legacy = SnapshotFile.Open(path).PageMap!;
@@ -208,6 +214,16 @@ try
     Check(new PageSelection(legacy, processIndex: 0).Count == 0, "无归属数据不能匹配进程。");
     Check(!legacy.HasDetails && legacy.Priority(2) is null && legacy.IsImage(1) is null, "旧快照不应补造属性。");
     Reject(() => new PhysicalPageMap(map.Flags, new byte[2]).Validate(snapshot));
+    var large = snapshot with { Ranges = [new(0, 1UL << 40)] };
+    Check(PhysicalPages.ValidateRanges(large) == 268435456, "1 TiB 页数换算错误。");
+    Reject(() => PhysicalPages.ValidateRanges(large with { Ranges = [new(0, (1UL << 40) + 4096)] }));
+    var random = new byte[21 * 1024 * 1024 + 3];
+    new Random(42).NextBytes(random);
+    for (int i = 0; i < random.Length; i++) random[i] &= 127;
+    SnapshotFile.Save(path, snapshot with { Ranges = [new(0, (ulong)random.Length * 4096)],
+        Memory = new PerformanceInfo { PhysicalTotal = random.Length, PageSize = 4096 }, PageMap = new PhysicalPageMap(random, null) });
+    Check(new FileInfo(path).Length > 16 * 1024 * 1024 && SnapshotFile.Open(path).PageMap!.Flags.SequenceEqual(random),
+        "跨越旧快照限制的多块数据往返失败。");
     map.Set(0, 0x60, 0, 2);
     Reject(() => SnapshotFile.Save(path, snapshot));
     map.Set(0, 0x60, 8, 0);
