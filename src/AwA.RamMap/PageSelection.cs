@@ -14,13 +14,15 @@ internal sealed class PageSelection
     public int? ProcessIndex { get; }
     public string? FilePath { get; }
     private readonly bool[]? fileGroups;
-    public int Count => ends is null ? pages.Count : ends[^1];
+    public PageSearch? Search { get; }
+    public int Count { get; }
     public int BatchCount => (Count + BatchSize - 1) / BatchSize;
 
     public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null,
-        string? filePath = null)
+        string? filePath = null, PageSearch? search = null)
     {
         this.pages = pages;
+        Search = search;
         ProcessIndex = processIndex;
         FilePath = filePath;
         if (filePath is not null)
@@ -33,7 +35,13 @@ internal sealed class PageSelection
         }
         Use = processIndex is not null ? 0 : filePath is not null ? 1 : use;
         State = state;
-        if ((Use < 0 && State < 0) || pages.Count == 0) return;
+        if (search?.Index is int index)
+        {
+            Count = (uint)index < (uint)pages.Count && Matches(index) ? 1 : 0;
+            return;
+        }
+        Count = pages.Count;
+        if ((Use < 0 && State < 0 && search is null) || pages.Count == 0) return;
         ends = new int[(pages.Count + BlockSize - 1) / BlockSize];
         int count = 0;
         for (int block = 0; block < ends.Length; block++)
@@ -43,12 +51,15 @@ internal sealed class PageSelection
                 if (Matches(i)) count++;
             ends[block] = count;
         }
+        Count = count;
     }
 
     public PageSelection(PageSelection source, PageSort? sort, ProcessMemory[] processes)
     {
         pages = source.pages;
         ends = source.ends;
+        Search = source.Search;
+        Count = source.Count;
         Use = source.Use;
         State = source.State;
         ProcessIndex = source.ProcessIndex;
@@ -63,6 +74,7 @@ internal sealed class PageSelection
         byte flags = pages.Flags[index];
         return (Use < 0 || PhysicalPages.Use(flags) == Use)
             && (State < 0 || PhysicalPages.State(flags) == State)
+            && (Search is null || Search.Matches(pages, index))
             && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex)
             && (fileGroups is null || (pages.FileGroup(index) is int group && group < fileGroups.Length && fileGroups[group]));
     }
@@ -90,6 +102,11 @@ internal sealed class PageSelection
     private IEnumerable<int> Indices(int start, int length)
     {
         int end = start + length;
+        if (Search?.Index is int target)
+        {
+            yield return target;
+            yield break;
+        }
         if (ends is null)
         {
             for (int i = start; i < end; i++) yield return i;

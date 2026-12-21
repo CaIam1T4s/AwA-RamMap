@@ -12,6 +12,7 @@ internal sealed partial class MainView
     private double targetBatch = 1;
     private TableRow[] pageRows = [];
     private PageSelection? selection;
+    private string pageQuery = string.Empty;
     private MemoryPage GridPage => current == MemoryPage.Overview && showUsage ? MemoryPage.Usage : current;
 
     private string PageHint() => selection is not null ? "没有匹配的物理页。"
@@ -84,8 +85,47 @@ internal sealed partial class MainView
     private Task FilterPagesAsync(int use, int state, int? processIndex = null, string? filePath = null)
     {
         if (tables?.Snapshot.PageMap is not { } pages) return Task.CompletedTask;
-        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex, filePath), selection?.Sort);
+        var search = current == MemoryPage.Pages ? selection?.Search : null;
+        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex, filePath, search), selection?.Sort);
     }
+
+    private void FindPages(string query)
+    {
+        if (busy || selection is not { } source || tables?.Snapshot is not { PageMap: { } pages } snapshot) return;
+        query = query.Trim();
+        if (query == (source.Search?.Query ?? string.Empty)) return;
+        _ = UpdatePagesAsync(() => new PageSelection(pages, source.Use, source.State, source.ProcessIndex,
+            source.FilePath, query.Length == 0 ? null : new PageSearch(snapshot, query)), source.Sort);
+    }
+
+    private Div PageSearchBar(PageSelection source) => new()
+    {
+        Style = "display:flex;align-items:center;padding:0 6px 6px;gap:6px;flex-shrink:0;",
+        Children = [
+            new Div
+            {
+                Ref = searchHost, Style = "flex:1;min-width:0;",
+                Children = [new SearchField
+                {
+                    Size = ControlSize.Small, Value = pageQuery, Disabled = busy,
+                    Placeholder = "0x 物理地址、页框号、pid:编号、进程名或路径",
+                    ValueChanged = value =>
+                    {
+                        pageQuery = value;
+                        if (value.Length == 0) FindPages(value);
+                        Invalidate();
+                    },
+                    OnSubmit = FindPages
+                }]
+            },
+            new Button
+            {
+                Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
+                Disabled = busy || pageQuery.Trim() == (source.Search?.Query ?? string.Empty),
+                Children = ["查找"], OnClick = _ => FindPages(pageQuery)
+            }
+        ]
+    };
 
     private async Task UpdatePagesAsync(Func<PageSelection> select, PageSort? sort)
     {
@@ -114,6 +154,7 @@ internal sealed partial class MainView
         {
             if (!IsMounted) return;
             selection = filtered;
+            pageQuery = filtered.Search?.Query ?? string.Empty;
             SetBatch(0);
             busy = false;
             if (current == origin && origin != MemoryPage.Pages) SwitchPage(MemoryPage.Pages);
@@ -174,6 +215,7 @@ internal sealed partial class MainView
                         }
                     ]
                 },
+                selection is null ? new Div() : PageSearchBar(selection),
                 table,
                 count == 0 ? new Div() : new Div
                 {

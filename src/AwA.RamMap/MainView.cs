@@ -63,7 +63,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
-            (current == MemoryPage.Processes || current == MemoryPage.Files) && searchHost.Current is { } host &&
+            (current == MemoryPage.Processes || current == MemoryPage.Files || current == MemoryPage.Pages) &&
+            searchHost.Current is { } host &&
             FindInput(host) is { } input && input.Focus())
             input.SelectAll();
         else return;
@@ -165,6 +166,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 snapshotName = source;
                 UpdateFileRows();
                 showUsage = next.Snapshot.PageMap is not null && (previous?.PageMap is null || showUsage);
+                pageQuery = string.Empty;
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
                 SetBatch(0);
             }

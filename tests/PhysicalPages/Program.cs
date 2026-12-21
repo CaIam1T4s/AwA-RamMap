@@ -146,6 +146,22 @@ Check(map.FileGroup(1) == 1 && map.FileGroup(2) == 1 && files.Count == 1, "文�
 
 map.FilePaths = TestFileLog(files);
 Check(map.FilePath(0) is null && map.FilePath(1) == map.FilePath(2), "进程编号和文件编号不能混用。");
+int[] find(string query, int state = -1)
+{
+    var matches = new PageSelection(map, state: state, search: new PageSearch(snapshot, query));
+    var sorted = new PageSelection(matches, new PageSort(PageField.Frame, true), snapshot.Processes);
+    return [.. sorted.ReadBatch(0, snapshot.Ranges).Select(entry => entry.Index)];
+}
+Check(find("0x10FFF") is [2] && find("16") is [2] && find("0") is [0], "页内地址或页框定位错误。");
+Check(find("0x2000").Length == 0 && find("0x13000").Length == 0 && find("16", 6).Length == 0,
+    "地址空洞、越界地址或状态不匹配不应命中。");
+Check(find("PID:900") is [0] && find("pid:90").Length == 0 && find("AMP") is [0], "进程查找错误。");
+Check(find("示例.DLL") is [2, 1] && find(@"C:\windows") is [2, 1], "路径查找或降序错误。");
+foreach (var invalid in new[] { "0x", "0xXYZ", "pid:0", "pid:abc", "18446744073709551615" })
+{
+    try { find(invalid); throw new InvalidOperationException("错误接受了非法查找条件。"); }
+    catch (ArgumentException) { }
+}
 string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.awaram");
 try
 {
