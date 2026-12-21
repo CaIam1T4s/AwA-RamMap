@@ -26,7 +26,7 @@ internal static class MemoryPrivileges
         public uint Attributes;
     }
 
-    public static void Run(Action action, bool requireDebug = false)
+    public static void Run(Action action, string privilege = "SeProfileSingleProcessPrivilege", bool requireDebug = false)
     {
         // 只在本次调用的临时令牌上启用已有权限，不改变进程令牌，也不请求 UAC 提权。
         using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query);
@@ -37,7 +37,7 @@ internal static class MemoryPrivileges
 
         using (token)
         {
-            Enable("SeProfileSingleProcessPrivilege");
+            Enable(privilege);
             if (requireDebug) Enable("SeDebugPrivilege");
             WindowsIdentity.RunImpersonated(token, action);
         }

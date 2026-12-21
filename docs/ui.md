@@ -82,7 +82,7 @@
 
 ## 清理操作
 
-[MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台调用 Windows 的 `NtSetSystemInformation(SystemMemoryListInformation)`。只对临时令牌启用已有的 `SeProfileSingleProcessPrivilege`，调用结束即释放。成功后重新采集，失败保留原数据。此接口为 Windows 内部接口，权限和可用性取决于系统版本及策略。
+[MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台执行。「系统工作集」使用 [SetSystemFileCacheSize](https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-setsystemfilecachesize) 清空文件系统缓存工作集，两个大小均为 `(SIZE_T)-1`，标志为 0，不改变缓存限制策略，仅启用 `SeIncreaseQuotaPrivilege`。进程工作集及其余三项使用 Windows 内部接口 `NtSetSystemInformation(SystemMemoryListInformation)` 和 `SeProfileSingleProcessPrivilege`。两条路径均仅在临时令牌上启用已有权限，调用结束即释放。成功后重新采集，失败保留原数据。
 
 启动应用需要管理员权限，验证菜单和取消路径不会执行清理。实际清空会改变系统状态，只应在获准的独立测试环境中验证。
 
