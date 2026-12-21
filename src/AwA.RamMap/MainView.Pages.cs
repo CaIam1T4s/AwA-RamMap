@@ -48,7 +48,7 @@ internal sealed partial class MainView
             Children = [
                 filter(UseOptions, currentSelection.Use, use => _ = FilterPagesAsync(use, currentSelection.State)),
                 filter(StateOptions, currentSelection.State, state =>
-                    _ = FilterPagesAsync(currentSelection.Use, state, currentSelection.ProcessIndex))
+                    _ = FilterPagesAsync(currentSelection.Use, state, currentSelection.ProcessIndex, currentSelection.FilePath))
             ]
         };
     }
@@ -81,17 +81,17 @@ internal sealed partial class MainView
         };
     }
 
-    private Task FilterPagesAsync(int use, int state, int? processIndex = null)
+    private Task FilterPagesAsync(int use, int state, int? processIndex = null, string? filePath = null)
     {
         if (tables?.Snapshot.PageMap is not { } pages) return Task.CompletedTask;
-        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex), selection?.Sort);
+        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex, filePath), selection?.Sort);
     }
 
     private async Task UpdatePagesAsync(Func<PageSelection> select, PageSort? sort)
     {
         if (busy || tables is null || Root?.Host?.Dispatcher is not { } dispatcher) return;
         var processes = tables.Snapshot.Processes;
-        bool fromProcess = current == MemoryPage.Processes;
+        var origin = current;
         busy = true;
         Invalidate();
         PageSelection filtered;
@@ -116,7 +116,7 @@ internal sealed partial class MainView
             selection = filtered;
             SetBatch(0);
             busy = false;
-            if (fromProcess && current == MemoryPage.Processes) SwitchPage(MemoryPage.Pages);
+            if (current == origin && origin != MemoryPage.Pages) SwitchPage(MemoryPage.Pages);
             else Invalidate();
         });
     }
@@ -142,6 +142,8 @@ internal sealed partial class MainView
     private Node PageContent(Div table)
     {
         int count = selection?.BatchCount ?? 0;
+        string? scope = selection?.ProcessIndex is int owner ? $"PID {tables!.Snapshot.Processes[owner].Id}"
+            : Path.GetFileName(selection?.FilePath);
         bool valid = double.IsInteger(targetBatch) && targetBatch >= 1 && targetBatch <= count;
         return new Div
         {
@@ -157,11 +159,12 @@ internal sealed partial class MainView
                             Children = ["用途统计"],
                             OnClick = _ => { showUsage = true; SwitchPage(MemoryPage.Overview); }
                         },
-                        selection?.ProcessIndex is int owner ? new Button
+                        scope is not null ? new Button
                         {
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
-                            Children = [$"PID {tables!.Snapshot.Processes[owner].Id}", new Svg(ArcIcons.X) { Width = 14, Height = 14 }],
-                            OnClick = e => _ = FilterPagesAsync(-1, selection.State)
+                            Children = [new Div { Class = "truncate", Style = "max-width:126px;", Children = [scope] },
+                                new Svg(ArcIcons.X) { Width = 14, Height = 14 }],
+                            OnClick = e => _ = FilterPagesAsync(-1, selection!.State)
                         } : new Div(),
                         new Div
                         {

@@ -12,14 +12,26 @@ internal sealed class PageSelection
     public int Use { get; }
     public int State { get; }
     public int? ProcessIndex { get; }
+    public string? FilePath { get; }
+    private readonly bool[]? fileGroups;
     public int Count => ends is null ? pages.Count : ends[^1];
     public int BatchCount => (Count + BatchSize - 1) / BatchSize;
 
-    public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null)
+    public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null,
+        string? filePath = null)
     {
         this.pages = pages;
         ProcessIndex = processIndex;
-        Use = processIndex is null ? use : 0;
+        FilePath = filePath;
+        if (filePath is not null)
+        {
+            // 同一路径可能有多个文件对象。每个对象只比较一次路径，逐页扫描只查编号。
+            var paths = pages.FilePaths ?? [];
+            fileGroups = new bool[paths.Length + 1];
+            for (int i = 0; i < paths.Length; i++)
+                fileGroups[i + 1] = string.Equals(filePath, paths[i], StringComparison.OrdinalIgnoreCase);
+        }
+        Use = processIndex is not null ? 0 : filePath is not null ? 1 : use;
         State = state;
         if ((Use < 0 && State < 0) || pages.Count == 0) return;
         ends = new int[(pages.Count + BlockSize - 1) / BlockSize];
@@ -40,6 +52,8 @@ internal sealed class PageSelection
         Use = source.Use;
         State = source.State;
         ProcessIndex = source.ProcessIndex;
+        FilePath = source.FilePath;
+        fileGroups = source.fileGroups;
         Sort = sort;
         sorted = sort?.Build(pages, processes, this);
     }
@@ -49,7 +63,8 @@ internal sealed class PageSelection
         byte flags = pages.Flags[index];
         return (Use < 0 || PhysicalPages.Use(flags) == Use)
             && (State < 0 || PhysicalPages.State(flags) == State)
-            && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex);
+            && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex)
+            && (fileGroups is null || (pages.FileGroup(index) is int group && group < fileGroups.Length && fileGroups[group]));
     }
 
     public IEnumerable<(int Index, ulong Address)> ReadBatch(int batch, PhysicalRange[] ranges)

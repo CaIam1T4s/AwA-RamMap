@@ -115,6 +115,11 @@ internal sealed partial class MainView
                                 Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
                                 Children = ["返回文件摘要"], OnClick = _ => SwitchPage(MemoryPage.Files)
                             },
+                        !summary && selectedFile is { } path && fileTree.Length > 0 ? new Button
+                        {
+                            Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
+                            Children = ["查看物理页"], OnClick = e => _ = FilterPagesAsync(1, -1, filePath: path)
+                        } : new Div(),
                         new Div
                         {
                             Class = "text-secondary truncate", Style = "flex:1;min-width:0;",

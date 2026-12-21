@@ -78,9 +78,17 @@ Check(fileTotals.Count == 4 && FilePageTotals.Build(sparse).Count == 0, "同路�
 foreach (var (filePath, total) in fileTotals)
 {
     var indices = Enumerable.Range(0, sortable.Count).Where(i => sortable.FilePath(i) == filePath).ToArray();
+    var byFile = new PageSelection(sortable, filePath: filePath.ToUpperInvariant());
+    var byState = new PageSelection(sortable, state: 2, filePath: filePath);
+    var reverse = new PageSelection(byFile, new PageSort(PageField.Address, true), samples);
+    Check(byFile.Count == total.Total && byState.Count == total.States[2] &&
+        Enumerable.Range(0, reverse.BatchCount).SelectMany(b => reverse.ReadBatch(b, ranges)).Select(p => p.Index)
+            .SequenceEqual(indices.Reverse()), "按文件跳转、筛选或跨组排序错误。");
     Check(total.Total == indices.Length && total.Objects.Sum(item => item.States.Sum()) == total.Total &&
         total.States[2] == indices.Count(i => PhysicalPages.State(sortable.Flags[i]) == 2), "文件状态或对象分组合计错误。");
 }
+Check(new PageSelection(sortable, filePath: @"D:\file1.dll").Count == 0 &&
+    new PageSelection(sparse, filePath: @"C:\file1.dll").Count == 0, "同名异路径或无路径的页不应匹配。");
 foreach (var field in Enum.GetValues<PageField>())
 foreach (bool descending in new[] { false, true })
 foreach (var source in new[] { new PageSelection(sortable), new PageSelection(sortable, 1, 2), new PageSelection(sortable, processIndex: 1) })
