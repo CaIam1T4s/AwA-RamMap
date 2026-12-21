@@ -17,6 +17,18 @@
 
 `.awaram` 是本项目的格式，不兼容 Sysinternals `.RMP`。快照上限为 16 MiB。
 
+### 命令行快照
+
+在管理员 PowerShell 中，从发布目录执行：
+
+```powershell
+$p = Start-Process .\AwA.RamMap.exe -ArgumentList '--save ".\sample.awaram"' -Wait -PassThru
+$p.ExitCode
+.\AwA.RamMap.exe -o .\sample.awaram
+```
+
+`--save` 不打开窗口，采集常规数据、物理页和可访问进程的文件映射后退出，不覆盖已有文件。退出码：`0` 保存成功，`1` 保存或采集失败，`2` 参数错误，`3` 已保存但缺少物理页。`-o` 和 `--open` 直接进入离线视图，不先采集本机数据。请仅打开可信快照。
+
 ### 物理页与用途统计
 
 启动 `AwA.RamMap.exe` 后可直接进入「物理页」，也可在「用途统计」按用途查看活动、备用、已修改等各状态的容量。在「使用统计」上方可切换常规指标与用途统计。各列单位为 MiB。

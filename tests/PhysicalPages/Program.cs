@@ -47,6 +47,17 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
     return paths;
 }
 
+const string samplePath = @"C:\快照目录\sample file.AWARAM";
+Check(SnapshotCommand.TryParse([], out var live) && live == default, "无参数应启动实时视图。");
+foreach (var option in new[] { "--open", "-o" })
+    Check(SnapshotCommand.TryParse([option, samplePath], out var open) && open == new SnapshotCommand(OpenPath: samplePath),
+        "打开参数解析错误。");
+Check(SnapshotCommand.TryParse(["--save", samplePath], out var save) && save == new SnapshotCommand(SavePath: samplePath),
+    "保存参数解析错误。");
+Check(!SnapshotCommand.TryParse(["--save"], out _) && !SnapshotCommand.TryParse(["--save", "data.rmp"], out _) &&
+    !SnapshotCommand.TryParse(["--open", samplePath, "--save", samplePath], out _) &&
+    !SnapshotCommand.TryParse(["--unknown", samplePath], out _), "不应接受错误或冲突的参数。");
+
 var flags = Enumerable.Range(0, 4099).Select(i => (byte)(i is >= 512 and < 3584 ? 0x10
     : i % 3 == 0 ? 0x21 : i % 3 == 1 ? 0x61 : 0x60)).ToArray();
 var sparse = new PhysicalPageMap(flags, null);
@@ -139,6 +150,12 @@ string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.awaram");
 try
 {
     SnapshotFile.Save(path, snapshot);
+    try
+    {
+        SnapshotFile.Save(path, snapshot with { PageMap = null }, overwrite: false);
+        throw new InvalidOperationException("未获准时不能覆盖快照。");
+    }
+    catch (IOException) { }
     var restored = SnapshotFile.Open(path);
     Check(restored.Processes[0].SessionId == 0, "会话 0 不应被视作未知。");
     var loaded = restored.PageMap!;

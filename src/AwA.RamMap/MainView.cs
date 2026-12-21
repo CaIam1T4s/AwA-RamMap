@@ -6,7 +6,7 @@ using Button = AwA.Arc.Button;
 
 namespace AwA.RamMap;
 
-internal sealed partial class MainView(Window window) : Component
+internal sealed partial class MainView(Window window, string? startupSnapshot) : Component
 {
     private readonly TableViewport viewport = new();
     private MemoryPage current = MemoryPage.Overview;
@@ -14,7 +14,7 @@ internal sealed partial class MainView(Window window) : Component
     private enum Operation { Refresh, Open, Save }
     private bool busy;
     private readonly ToastStore notifications = new();
-    private string? snapshotName;
+    private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -31,7 +31,8 @@ internal sealed partial class MainView(Window window) : Component
         window.StateChanged += UpdateCaption;
         Root!.LayoutCompleted += UpdateSize;
         Root.Input.PreviewKeyDown += HandleShortcut;
-        Refresh();
+        if (startupSnapshot is null) Refresh();
+        else _ = RunAsync(Operation.Open, openPath: startupSnapshot);
     }
 
     protected override void OnUnmount()
@@ -81,7 +82,7 @@ internal sealed partial class MainView(Window window) : Component
 
     private void Refresh() => _ = RunAsync(Operation.Refresh);
 
-    private async Task RunAsync(Operation action, CleanupOption? cleanup = null)
+    private async Task RunAsync(Operation action, CleanupOption? cleanup = null, string? openPath = null)
     {
         if (busy || pendingCleanup is not null || Root?.Host?.Dispatcher is not { } dispatcher) return;
         if (cleanup is not null && (action != Operation.Refresh || !CanClean)) return;
@@ -120,7 +121,8 @@ internal sealed partial class MainView(Window window) : Component
             }
             else
             {
-                var storage = window.StorageProvider ?? throw new InvalidOperationException("当前窗口无法使用文件选择器。");
+                var storage = window.StorageProvider;
+                if (storage is null && openPath is null) throw new InvalidOperationException("当前窗口无法使用文件选择器。");
                 var options = new FilePickerOptions
                 {
                     Title = label,
@@ -130,7 +132,7 @@ internal sealed partial class MainView(Window window) : Component
                 if (action == Operation.Save)
                 {
                     options.SuggestedFileName = $"RamMap-{previous!.CapturedAt:yyyyMMdd-HHmmss}.{SnapshotFile.Extension}";
-                    var file = await storage.SaveFileAsync(options);
+                    var file = await storage!.SaveFileAsync(options);
                     if (file is not null)
                     {
                         await Task.Run(() => SnapshotFile.Save(file.Path, previous));
@@ -139,11 +141,11 @@ internal sealed partial class MainView(Window window) : Component
                 }
                 else
                 {
-                    var file = await storage.OpenFileAsync(options);
-                    if (file is not null)
+                    var path = openPath ?? (await storage!.OpenFileAsync(options))?.Path;
+                    if (path is not null)
                     {
-                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(file.Path)));
-                        source = file.Name;
+                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path)));
+                        source = Path.GetFileName(path);
                     }
                 }
             }

@@ -12,8 +12,26 @@ namespace AwA.RamMap;
 
 internal static class Program
 {
+    internal static string? StartupSnapshot { get; private set; }
+
     [STAThread]
-    private static int Main(string[] args) => AwAppBuilder.Create()
+    private static int Main(string[] args)
+    {
+        var options = args;
+#if DEBUG
+        options = [.. args.Where(arg => arg != "--devtools")];
+#endif
+        if (!SnapshotCommand.TryParse(options, out var command))
+        {
+            Console.Error.WriteLine("用法：AwA.RamMap.exe [--open|-o|--save <文件.awaram>]");
+            return 2;
+        }
+        if (command.SavePath is { } path) return SnapshotCommand.Save(path);
+        StartupSnapshot = command.OpenPath;
+        return RunDesktop(args);
+    }
+
+    private static int RunDesktop(string[] args) => AwAppBuilder.Create()
         .UsePlatformDetect()
         .UseSoftwareRenderer()
         .UseDefaultTextEngine()
@@ -61,7 +79,7 @@ public sealed class RamMapApplication : Application
                 [data-slot="arc-title-bar"] { height: 37px; }
                 [data-caption-style="windows"] > button { height: var(--arc-control-sm); }
                 """));
-            window.Content = new MainView(window);
+            window.Content = new MainView(window, Program.StartupSnapshot);
             desktop.MainWindow = window;
         }
     }

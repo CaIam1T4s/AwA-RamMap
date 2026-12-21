@@ -13,7 +13,7 @@ internal static class SnapshotFile
     internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot,
         byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null);
 
-    public static void Save(string path, MemorySnapshot snapshot)
+    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true)
     {
         if (!Path.GetExtension(path).Equals("." + Extension, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"请使用 .{Extension} 扩展名。");
@@ -30,7 +30,7 @@ internal static class SnapshotFile
         try
         {
             File.WriteAllBytes(temporary, data);
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite);
         }
         finally
         {
