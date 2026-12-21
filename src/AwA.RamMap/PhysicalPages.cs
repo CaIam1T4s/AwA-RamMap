@@ -50,6 +50,7 @@ internal static partial class PhysicalPages
             throw new InvalidDataException("物理范围与系统总页数不一致，无法生成完整用途统计。");
         var pages = new PhysicalPageMap(new byte[total], new byte[total * PhysicalPageMap.DetailBytes]);
         var request = GC.AllocateArray<ulong>(HeaderWords + IdentityWords * BatchSize, pinned: true);
+        var files = new Dictionary<ulong, ushort>();
         try
         {
             MemoryPrivileges.Run(Query, requireDebug: true);
@@ -61,12 +62,19 @@ internal static partial class PhysicalPages
         // 运行中的系统应至少有一个活动页；拒绝未填充或布局不兼容的响应。
         if (!pages.Flags.Any(flags => State(flags) == 6))
             throw new InvalidDataException("Windows 未返回有效的活动页信息。");
+        try
+        {
+            pages.FilePaths = PageFileNames.Resolve(files);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // 文件名不可用时保留物理页及其快照内对象编号。
+        }
         return pages;
 
         void Query()
         {
             var processes = ReadProcessOwners(snapshot.Processes);
-            var files = new Dictionary<ulong, ushort>();
             var query = CreateQuery(6, request); // SuperfetchPfnQuery
             int offset = 0;
             foreach (var range in snapshot.Ranges)

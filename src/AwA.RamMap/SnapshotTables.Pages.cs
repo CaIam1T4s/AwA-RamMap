@@ -35,7 +35,8 @@ internal sealed partial class SnapshotTables
             return MemoryPage.Pages.Row(label, label, (address / 4096).ToString("N0"),
                 PhysicalPages.Uses[PhysicalPages.Use(flags)], PhysicalPages.States[PhysicalPages.State(flags)],
                 pages.Priority(i)?.ToString() ?? "—", process?.Name ?? "—", process?.Id.ToString() ?? "—",
-                pages.FileGroup(i)?.ToString() ?? "—", pages.IsImage(i) switch { true => "是", false => "否", _ => "—" });
+                pages.FileGroup(i)?.ToString() ?? "—", pages.IsImage(i) switch { true => "是", false => "否", _ => "—" },
+                pages.FilePath(i) ?? "—");
         })];
     }
 }

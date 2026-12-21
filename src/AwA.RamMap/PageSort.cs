@@ -1,7 +1,7 @@
 namespace AwA.RamMap;
 
 // 顺序与 MemoryPage.Pages 的列定义一致。物理范围按地址递增，地址和页框号直接使用原始索引。
-internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, File, Image }
+internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, File, Image, Path }
 
 internal readonly record struct PageSort(PageField Field, bool Descending)
 {
@@ -30,7 +30,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.State => PhysicalPages.State(pages.Flags[i]),
             PageField.Priority => pages.Priority(i) ?? 8,
             PageField.Process or PageField.Pid => pages.ProcessIndex(i) ?? processes.Length,
-            PageField.File => pages.FileGroup(i) ?? 0,
+            PageField.File or PageField.Path => pages.FileGroup(i) ?? 0,
             PageField.Image => pages.IsImage(i) switch { false => 0, true => 1, null => 2 },
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
@@ -40,7 +40,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.State => PhysicalPages.States.Length,
             PageField.Priority => 9,
             PageField.Process or PageField.Pid => processes.Length + 1,
-            PageField.File => ushort.MaxValue + 1,
+            PageField.File or PageField.Path => ushort.MaxValue + 1,
             _ => 3
         };
         var offsets = new int[capacity];
@@ -57,6 +57,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.Process => k == processes.Length ? "—" : processes[k].Name,
             PageField.Pid => k == processes.Length ? "—" : processes[k].Id.ToString(),
             PageField.File => k == 0 ? "—" : k.ToString(),
+            PageField.Path => k == 0 ? "—" : pages.FilePaths?[k - 1] ?? "—",
             _ => k switch { 0 => "否", 1 => "是", _ => "—" }
         };
         var labels = keys.Select(label).ToArray();
@@ -66,7 +67,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             Array.Reverse(labels);
             Array.Reverse(keys);
         }
-        // 同名进程可能有不同 PID。归并相同排序键，保持组内地址递增。
+        // 同名进程或指向同一路径的多个文件对象需归并排序键，保持组内地址递增。
         int start = 0;
         var buckets = new int[capacity];
         for (int j = 0; j < keys.Length; j++)

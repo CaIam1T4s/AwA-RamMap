@@ -78,7 +78,7 @@ internal sealed record FileWorkingSets(int ScannedProcesses, ResidentFile[] File
         return mappings;
     }
 
-    private static Dictionary<string, string> DriveNames()
+    internal static Dictionary<string, string> DriveNames()
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var target = new char[4096];

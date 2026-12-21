@@ -1,4 +1,6 @@
 using AwA.RamMap;
+using System.Buffers.Binary;
+using System.Text;
 
 static void Check(bool condition, string message)
 {
@@ -10,6 +12,39 @@ static void Reject(Action action)
     try { action(); }
     catch (InvalidDataException) { return; }
     throw new InvalidOperationException("错误接受了无效页数据。");
+}
+
+static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
+{
+    const string volume = @"\Device\HarddiskVolume3", name = @"\Windows\示例.dll";
+    var drives = new Dictionary<string, string> { [volume] = "C:" };
+    var log = new byte[40 + 104 + 80];
+    BinaryPrimitives.WriteUInt16LittleEndian(log.AsSpan(2), 13);
+    BinaryPrimitives.WriteUInt32LittleEndian(log.AsSpan(4), 0x43435341);
+    BinaryPrimitives.WriteInt32LittleEndian(log.AsSpan(8), log.Length);
+    log[32] = 2;
+    var vol = log.AsSpan(40, 104);
+    BinaryPrimitives.WriteInt32LittleEndian(vol, (104 << 3) | 2);
+    vol[8] = 5;
+    vol[24] = 9;
+    vol[40] = (byte)Encoding.Unicode.GetBytes(volume, vol[56..]);
+    var file = log.AsSpan(144);
+    BinaryPrimitives.WriteInt32LittleEndian(file, 80 << 3);
+    BinaryPrimitives.WriteUInt64LittleEndian(file[16..], 0x1000);
+    file[24] = 9;
+    file[32] = 5;
+    file[42] = (byte)name.Length;
+    Encoding.Unicode.GetBytes(name, file[44..]);
+    var paths = PageFileNames.Parse(log, groups, drives);
+    Check(paths is ["C:" + name], "卷和文件关联错误。");
+    file[32]++;
+    Check(PageFileNames.Parse(log, groups, drives) is null, "不应复用不同序号的卷。");
+    file[32]--;
+    file[42] = 255;
+    Check(PageFileNames.Parse(log, groups, drives) is null, "文件名不能越过记录边界。");
+    file[..4].Clear();
+    Check(PageFileNames.Parse(log, groups, drives) is null, "不能接受零长度记录。");
+    return paths;
 }
 
 var flags = Enumerable.Range(0, 4099).Select(i => (byte)(i is >= 512 and < 3584 ? 0x10
@@ -31,6 +66,7 @@ foreach (int state in new[] { -1, 1, 2, 6 })
 
 // 将每个分页拼接后与独立的全量稳定排序比较，覆盖同名进程、未知归属、地址空洞和尾组。
 var sortable = new PhysicalPageMap(new byte[flags.Length], new byte[flags.Length * PhysicalPageMap.DetailBytes]);
+sortable.FilePaths = [.. Enumerable.Range(0, 16).Select(i => i % 5 == 0 ? null : $@"C:\file{i % 4}.dll")];
 ProcessMemory[] samples = [new("alpha", 90, 0, 0, 0), new("ALPHA", 8, 0, 0, 0), new("beta", 30, 0, 0, 0)];
 for (int i = 0; i < sortable.Count; i++)
 {
@@ -51,6 +87,7 @@ foreach (var source in new[] { new PageSelection(sortable), new PageSelection(so
         PageField.Process => sortable.ProcessIndex(i) is int p ? samples[p].Name : "—",
         PageField.Pid => sortable.ProcessIndex(i) is int pid ? samples[pid].Id.ToString() : "—",
         PageField.File => sortable.FileGroup(i)?.ToString() ?? "—",
+        PageField.Path => sortable.FilePath(i) ?? "—",
         _ => sortable.IsImage(i) switch { true => "是", false => "否", _ => "—" }
     };
     var original = Enumerable.Range(0, source.BatchCount).SelectMany(b => source.ReadBatch(b, ranges));
@@ -80,6 +117,8 @@ Check(map.Priority(0) is null && map.Priority(1) == 5 && map.Priority(2) == 0, "
 Check(map.IsImage(1) == true && map.IsImage(2) == false && map.IsImage(0) is null, "映像标记错误。");
 Check(map.FileGroup(1) == 1 && map.FileGroup(2) == 1 && files.Count == 1, "文件对象分组错误。");
 
+map.FilePaths = TestFileLog(files);
+Check(map.FilePath(0) is null && map.FilePath(1) == map.FilePath(2), "进程编号和文件编号不能混用。");
 string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.awaram");
 try
 {
@@ -88,6 +127,9 @@ try
     Check(restored.Processes[0].SessionId == 0, "会话 0 不应被视作未知。");
     var loaded = restored.PageMap!;
     Check(loaded.Flags.SequenceEqual(map.Flags) && loaded.Details!.SequenceEqual(map.Details!), "快照往返错误。");
+    Check(loaded.FilePath(1) == @"C:\Windows\示例.dll", "文件路径快照往返错误。");
+    Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = ["relative"] }.Validate(snapshot));
+    Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
     var (usage, owners) = loaded.CountByState(2);
     Check(usage[0, 6] == 2 && usage[1, 2] == 2 && usage[PhysicalPages.Uses.Length, 1] == 1, "用途或状态合计错误。");
     Check(owners[0] is { } first && first[6] == 1 && first.Sum() == 1 && owners[1] is null,

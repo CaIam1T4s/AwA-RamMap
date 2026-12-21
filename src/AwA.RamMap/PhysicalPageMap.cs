@@ -8,6 +8,8 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
 {
     public byte[] Flags { get; } = flags;
     public byte[]? Details { get; } = details;
+    public string?[]? FilePaths { get; set; }
+    public string? FilePath(int index) => FileGroup(index) is int group ? FilePaths?[group - 1] : null;
     public int Count => Flags.Length;
     public bool HasDetails => Details is not null;
     public const int DetailBytes = 3;
@@ -55,6 +57,10 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
     {
         if (Count != PhysicalPages.ValidateRanges(snapshot) || Details is not null && Details.Length != Count * DetailBytes)
             throw new InvalidDataException("物理页数据长度无效。");
+        if (FilePaths is { } paths && (!HasDetails || paths.Length is 0 or > ushort.MaxValue ||
+            paths.Any(path => path is not null && (path.Length is 0 or > 32767 || path.Contains('\0') ||
+                (!Path.IsPathFullyQualified(path) && !path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))))))
+            throw new InvalidDataException("物理页文件路径无效。");
         for (int i = 0; i < Count; i++)
         {
             if (Flags[i] > 127) throw new InvalidDataException("物理页分类无效。");
@@ -63,7 +69,8 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
             int owner = Owners[i];
             if (Attributes[i] > 15 || (PhysicalPages.State(Flags[i]) != 2 && (Attributes[i] & 7) != 0) ||
                 (use != 1 && (Attributes[i] & 8) != 0) ||
-                (use == 0 && owner > snapshot.Processes.Length) || (use > 1 && owner != 0))
+                (use == 0 && owner > snapshot.Processes.Length) || (use == 1 && owner > FilePaths?.Length) ||
+                (use > 1 && owner != 0))
                 throw new InvalidDataException("物理页属性或归属索引无效。");
         }
     }

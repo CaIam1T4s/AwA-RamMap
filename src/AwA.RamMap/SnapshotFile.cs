@@ -11,7 +11,7 @@ internal static class SnapshotFile
     private const int Version = 1;
     private const int MaxBytes = 16 * 1024 * 1024;
     internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot,
-        byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null);
+        byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null);
 
     public static void Save(string path, MemorySnapshot snapshot)
     {
@@ -21,7 +21,7 @@ internal static class SnapshotFile
         Validate(snapshot);
         var map = snapshot.PageMap;
         map?.Validate(snapshot);
-        var document = new Document("AwA-RamMap", Version, snapshot, Compress(map?.Flags), Compress(map?.Details));
+        var document = new Document("AwA-RamMap", Version, snapshot, Compress(map?.Flags), Compress(map?.Details), map?.FilePaths);
         byte[] data = JsonSerializer.SerializeToUtf8Bytes(document, SnapshotJsonContext.Default.Document);
         if (data.Length > MaxBytes) throw new InvalidDataException("快照超过 16 MiB 上限。");
 
@@ -57,12 +57,13 @@ internal static class SnapshotFile
         Validate(snapshot);
         if (document.CompressedPages is not { } compressed)
         {
-            if (document.CompressedPageDetails is not null) throw new InvalidDataException("快照缺少物理页分类。");
+            if (document.CompressedPageDetails is not null || document.PageFilePaths is not null)
+                throw new InvalidDataException("快照缺少物理页分类。");
             return snapshot;
         }
         int count = PhysicalPages.ValidateRanges(snapshot);
         var map = new PhysicalPageMap(Decompress(compressed, count), document.CompressedPageDetails is { } details
-            ? Decompress(details, checked(count * PhysicalPageMap.DetailBytes)) : null);
+            ? Decompress(details, checked(count * PhysicalPageMap.DetailBytes)) : null) { FilePaths = document.PageFilePaths };
         map.Validate(snapshot);
         return snapshot with { PageMap = map };
     }
