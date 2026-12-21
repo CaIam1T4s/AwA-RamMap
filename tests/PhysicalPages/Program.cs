@@ -181,6 +181,11 @@ try
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
     var (usage, owners) = loaded.CountByState(2);
     Check(usage[0, 6] == 2 && usage[1, 2] == 2 && usage[PhysicalPages.Uses.Length, 1] == 1, "用途或状态合计错误。");
+    Check(PageDistribution.ByUse(usage, -1).Sum() == loaded.Count && PageDistribution.ByState(usage, -1).Sum() == loaded.Count,
+        "全部分布不能重复计算合计行。");
+    Check(PageDistribution.ByUse(usage, 2)[1] == 2 && PageDistribution.ByState(usage, 0)[6] == 2 &&
+        PageDistribution.ByUse(usage, 5).Sum() == 0 && PageDistribution.ByState(usage, 16)[1] == 1,
+        "按用途或状态切片结果错误。");
     Check(owners[0] is { } first && first[6] == 1 && first.Sum() == 1 && owners[1] is null,
         "文件页、空闲页和无归属页不能计入私有页。");
     foreach (int state in new[] { 2, 3, 4, 5, 7 })

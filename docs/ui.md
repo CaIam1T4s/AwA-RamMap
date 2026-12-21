@@ -70,6 +70,8 @@
 
 [SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。物理页的两个 Arc `Select` 分别筛选用途和状态，条件同时生效。[PageSelection.cs](../src/AwA.RamMap/PageSelection.cs) 在后台按每 512 页记录累计匹配数，256 GiB 的筛选索引最多占 512 KiB，未筛选时不建筛选索引。翻页时二分定位命中块，只创建当前组最多 256 条表格行。物理地址按原始页索引和物理范围分段计算，跳过地址空洞。点击进程行时，按 Arc 提供的原始行号找到筛选后的记录，再映射回快照进程索引。仅匹配该索引的私有页，排除编号相同的文件页。切换用途或点击 PID 按钮解除进程限定，状态条件仍保留。更换数据源后重置筛选，避免 PID 复用导致误关联。保存快照不裁剪原始数据。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，刷新后仍可查看新采集的物理页，切换到旧快照后不再显示本机物理页。
 
+[PageDistribution.cs](../src/AwA.RamMap/PageDistribution.cs) 复用交叉表计数，按选定用途取一行或按选定状态取一列，不重复累加总计行。[MainView.Distribution.cs](../src/AwA.RamMap/MainView.Distribution.cs) 使用 Arc `Select`、`Tooltip` 和小号按钮。Arc `UsageMeter` 仅支持单比例，堆叠图无法压缩到 14px，因此仅色段使用布局节点承载。验证时检查两行分别切换、空分布禁用跳转、悬停数值及「查看页」计数，旧快照无物理页时仍应显示常规概览。
+
 [PageSearch.cs](../src/AwA.RamMap/PageSearch.cs) 只读取当前快照。地址、页框号按物理范围换算索引，不扫描全部页；名称与路径预先匹配进程及文件对象字典，再按编号筛选。物理页搜索通过回车或按钮提交，避免每次键入都重建全局索引。验证时检查跨物理范围、空洞和页内地址，确保切换状态筛选后仍保留搜索条件。
 
 物理页使用 Arc `Table.SortChanged` 和受控的 `SortKey`、`SortDirection`。Arc 只能排序传入的 256 行，因此 [PageSort.cs](../src/AwA.RamMap/PageSort.cs) 在后台先对全部匹配页排序再分页。地址和页框号直接正向或反向取组；其他列按不同键计数并稳定排列，相同键按物理地址递增，多个键时另用每个匹配页 4 字节的索引。检查排序时跨组翻页并切换状态筛选，第三次点击应恢复默认地址顺序。

@@ -422,7 +422,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new Div { Children = [$"可用 {SnapshotTables.MiB(m.PhysicalAvailable * m.PageSize)} MiB"] }
                     ]
                 },
-                Distribution(snapshot.Lists, ratio),
+                showUsage && tables.UsageCounts is { } usage ? UsageDistribution(usage) : Distribution(snapshot.Lists, ratio),
                 table
             ]
         };

@@ -7,10 +7,14 @@ internal sealed partial class SnapshotTables
     // x64 4 KiB 页使用六位小数以内的紧凑表示，单页不会显示为零。
     private static string PageMiB(int? count) => count is int n ? (n / 256d).ToString("#,##0.00####") : "—";
 
+    public int[,]? UsageCounts { get; private set; }
+    internal static readonly int[] StateOrder = [6, 2, 3, 4, 7, 0, 1, 5];
+
     private void BuildUsage(int[,] counts)
     {
+        UsageCounts = counts;
         int total = PhysicalPages.Uses.Length;
-        int[] order = [6, 2, 3, 4, 7, 0, 1, 5];
+        var order = StateOrder;
 
         var usage = new List<TableRow>();
         for (int i = 0; i <= total; i++)
