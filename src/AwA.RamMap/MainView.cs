@@ -42,7 +42,15 @@ internal sealed partial class MainView(Window window) : Component
 
     private void UpdateSize(UIRoot _)
     {
-        if (viewport.Measure(GridPage.Columns)) InvalidateFromLayout();
+        if (ShowingFileTree && fileTreeHost.Current is { } host)
+        {
+            viewport.Detach();
+            int height = Math.Max(100, (int)host.BoundingRect.Height - 40);
+            if (height == fileTreeHeight) return;
+            fileTreeHeight = height;
+            InvalidateFromLayout();
+        }
+        else if (viewport.Measure(GridPage.Columns)) InvalidateFromLayout();
     }
 
     private void Refresh() => _ = RunAsync(Operation.Refresh);
@@ -80,7 +88,7 @@ internal sealed partial class MainView(Window window) : Component
                     success = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles)));
+                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles), includeFiles));
                 if (next.Snapshot.PageError is { } error)
                     failure = $"物理页采集失败，已更新常规数据：{error}";
             }
@@ -225,7 +233,9 @@ internal sealed partial class MainView(Window window) : Component
                         : current == MemoryPage.Processes ? SearchFilter(processQuery, SetProcessQuery, "进程名称或 PID",
                         filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",
-                            filteredFiles.Length, tables?.Snapshot.WorkingSets?.Files.Length ?? 0) : new Div()
+                            filteredFiles.Length, tables?.Rows(MemoryPage.Files).Length ?? 0)
+                        : current == MemoryPage.FileDetails && fileTree.Length > 0 && fileDetails.Length > 0
+                            ? FileViewToggle() : new Div()
                 ]
             },
             new Tabs

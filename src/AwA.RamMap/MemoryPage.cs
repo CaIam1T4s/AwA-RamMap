@@ -34,7 +34,8 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Ranges = new("物理范围",
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
     public static readonly MemoryPage Files = new("文件摘要",
-        ("文件名", 208), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
+        ("文件名", 208), ("物理合计 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
+        ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
     public static readonly MemoryPage FileDetails = new("文件详细信息",
         ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125));
     public bool IsFilePage => this == Files || this == FileDetails;
@@ -48,7 +49,10 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
     public MemorySnapshot Snapshot { get; } = snapshot;
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
-    public static SnapshotTables FromSnapshot(MemorySnapshot snapshot)
+    private Dictionary<string, FilePageTotals> filePages = new(StringComparer.OrdinalIgnoreCase);
+    public FilePageTotals? FilePagesFor(string? path) => path is null ? null : filePages.GetValueOrDefault(path);
+
+    public static SnapshotTables FromSnapshot(MemorySnapshot snapshot, bool includeFileRows = true)
     {
         var tables = new SnapshotTables(snapshot);
         var m = snapshot.Memory;
@@ -92,11 +96,21 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
             MemoryPage.Ranges.Row(range.Start.ToString(), $"0x{range.Start:X16}", $"0x{range.Start + (range.Length - 1):X16}",
                 (range.Length / 1048576d).ToString("N3"), (range.Length / (ulong)m.PageSize).ToString("N0")))];
-        if (snapshot.WorkingSets is { } sets)
+        if (includeFileRows)
         {
-            tables.rows[MemoryPage.Files] = [.. sets.Files.Select(file => MemoryPage.Files.Row(
-                file.Path, Path.GetFileName(file.Path), size(file.Processes.Sum(p => (long)p.Pages)),
-                file.Processes.Length.ToString("N0"), file.Path))];
+            tables.filePages = FilePageTotals.Build(snapshot.PageMap);
+            var residents = (snapshot.WorkingSets?.Files ?? []).ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+            var paths = residents.Keys.Union(tables.filePages.Keys, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(path => tables.FilePagesFor(path)?.Total ?? 0);
+            tables.rows[MemoryPage.Files] = [.. paths.Select(path =>
+            {
+                var physical = tables.FilePagesFor(path);
+                var file = residents.GetValueOrDefault(path);
+                return MemoryPage.Files.Row(path, Path.GetFileName(path), PageMiB(physical?.Total),
+                    PageMiB(physical?.States[6]), PageMiB(physical?.States[2]), PageMiB(physical?.States[3]),
+                    PageMiB(physical?.States[4]), file is null ? "—" : size(file.Processes.Sum(p => (long)p.Pages)),
+                    file?.Processes.Length.ToString("N0") ?? "—", path);
+            })];
         }
         return tables;
     }
@@ -108,9 +122,23 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         return term.Length == 0 ? files : [.. files.Where(row => row.Id.Contains(term, StringComparison.OrdinalIgnoreCase))];
     }
 
+    public TreeTableRow[] TreeFor(string? path)
+    {
+        if (FilePagesFor(path) is not { } file) return [];
+        static TreeTableRow row(string id, string name, int pages, TreeTableRow[]? children = null) =>
+            new(id, new Dictionary<string, string>
+            {
+                ["name"] = name, ["pages"] = pages.ToString("N0"), ["size"] = PageMiB(pages)
+            }, children);
+        return [row("total", "物理页合计", file.Total, [.. file.Objects.Select(item =>
+            row($"file-{item.Group}", $"文件对象 {item.Group}", item.States.Sum(),
+                [.. Enumerable.Range(0, item.States.Length).Where(state => item.States[state] > 0)
+                    .Select(state => row($"{item.Group}-{state}", PhysicalPages.States[state], item.States[state]))]))])];
+    }
+
     public TableRow[] DetailsFor(string? path)
     {
-        var file = Snapshot.WorkingSets?.Files.FirstOrDefault(f => f.Path == path);
+        var file = Snapshot.WorkingSets?.Files.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
         if (file is null) return [];
         var names = Snapshot.Processes.ToDictionary(p => p.Id, p => p.Name);
         return [.. file.Processes.Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),

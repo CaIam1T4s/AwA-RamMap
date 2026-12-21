@@ -73,6 +73,14 @@ for (int i = 0; i < sortable.Count; i++)
     byte flag = (byte)(i % 3 == 0 ? 0x60 : i % 3 == 1 ? 0x21 : 0x31);
     sortable.Set(i, flag, (byte)(flag == 0x21 ? i % 16 : 0), (ushort)(flag == 0x60 ? i % 4 : i % 17));
 }
+var fileTotals = FilePageTotals.Build(sortable);
+Check(fileTotals.Count == 4 && FilePageTotals.Build(sparse).Count == 0, "同路径对象没有合并或旧快照伪造了路径。");
+foreach (var (filePath, total) in fileTotals)
+{
+    var indices = Enumerable.Range(0, sortable.Count).Where(i => sortable.FilePath(i) == filePath).ToArray();
+    Check(total.Total == indices.Length && total.Objects.Sum(item => item.States.Sum()) == total.Total &&
+        total.States[2] == indices.Count(i => PhysicalPages.State(sortable.Flags[i]) == 2), "文件状态或对象分组合计错误。");
+}
 foreach (var field in Enum.GetValues<PageField>())
 foreach (bool descending in new[] { false, true })
 foreach (var source in new[] { new PageSelection(sortable), new PageSelection(sortable, 1, 2), new PageSelection(sortable, processIndex: 1) })

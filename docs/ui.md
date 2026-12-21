@@ -70,7 +70,11 @@
 
 物理页使用 Arc `Table.SortChanged` 和受控的 `SortKey`、`SortDirection`。Arc 只能排序传入的 256 行，因此 [PageSort.cs](../src/AwA.RamMap/PageSort.cs) 在后台先对全部匹配页排序再分页。地址和页框号直接正向或反向取组；其他列按不同键计数并稳定排列，相同键按物理地址递增，多个键时另用每个匹配页 4 字节的索引。检查排序时跨组翻页并切换状态筛选，第三次点击应恢复默认地址顺序。
 
-## 文件映射工作集
+## 文件物理页与映射工作集
+
+[FilePageTotals.cs](../src/AwA.RamMap/FilePageTotals.cs) 按文件对象计数后，将同一路径的对象合并。文件摘要取已解析物理页路径与进程映射路径的并集，物理页和工作集分别统计，不推算缺失值。仅首次进入实时文件页、此后实时刷新或打开快照时构建文件摘要，避免启动时生成大量未使用的表格行。
+
+[MainView.Files.cs](../src/AwA.RamMap/MainView.Files.cs) 使用紧凑的 Arc `TreeTable` 展示选中文件的物理页合计、文件对象和非空页面状态。两种数据都存在时通过 `SegmentedControl` 切换到进程表。验证时可搜索 `ntdll.dll`，按完整路径区分同名文件，展开对象检查状态页数之和，再切换到映射进程。缺少工作集的快照仍可查看物理页树，缺少路径的旧快照仍可查看已有的进程映射。
 
 [FileWorkingSets.cs](../src/AwA.RamMap/FileWorkingSets.cs) 按需通过 `K32QueryWorkingSet` 获取可访问进程的驻留虚拟页，按 `Shared` 位排除私有副本。按地址排序后用 `VirtualQueryEx` 分区，仅处理 `MEM_IMAGE` 和 `MEM_MAPPED`，按分配基址调用 `K32GetMappedFileNameW` 解析路径。不会读取页面内容或启用调试权限。单个工作集查询缓冲区上限为 32 MiB。扫描数表示成功读到工作集的进程数，不保证能解析其所有路径。进程退出和映射变化可能造成遗漏；共享页未按物理页去重。
 
