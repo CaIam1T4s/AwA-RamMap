@@ -59,7 +59,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
@@ -254,6 +254,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     CleanupMenu(),
+                    Menu("设置", new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors)),
                     Menu("帮助", new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () =>
                     {
                         showAbout = true;
@@ -307,6 +308,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 ]
             },
             new ToastStack { Store = notifications, Position = ToastPosition.BottomRight },
+            ColorDialog(),
             AboutDialog(),
             CleanupDialog()
         ]
@@ -428,22 +430,22 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         };
     }
 
-    private static Node Distribution(PageLists? lists, double used)
+    private Node Distribution(PageLists? lists, double used)
     {
-        var parts = new List<(string Name, string Color, double Fraction)> { ("已用", "#4784d4", used) };
+        var parts = new List<(string Name, string Color, double Fraction)> { ("已用", palette.Overview[0], used) };
         double standby = lists?.Standby.Sum() ?? 0;
         double available = standby + (lists?.Zeroed ?? 0) + (lists?.Free ?? 0);
         if (lists is not null && available > 0)
         {
             // 两次系统查询并非原子操作。保持总可用量不变，按列表内部比例拆分可用区。
             double scale = (1 - used) / available;
-            parts.Add(("备用", "#179884", standby * scale));
-            parts.Add(("已清零", "#91cbbc", lists.Zeroed * scale));
-            parts.Add(("空闲", "#e4ae49", lists.Free * scale));
+            parts.Add(("备用", palette.States[2], standby * scale));
+            parts.Add(("已清零", palette.States[0], lists.Zeroed * scale));
+            parts.Add(("空闲", palette.States[1], lists.Free * scale));
         }
         else
         {
-            parts.Add(("可用", "#65c3ac", 1 - used));
+            parts.Add(("可用", palette.Overview[1], 1 - used));
         }
 
         return new Div

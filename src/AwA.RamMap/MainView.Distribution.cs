@@ -10,10 +10,10 @@ internal sealed partial class MainView
     private int distributionState = -1;
 
     // 顺序对应 PhysicalPages.States 和 PhysicalPages.Uses，不能根据非空项重新编号。
-    private readonly string[] stateColors = [
+    private static readonly string[] DefaultStateColors = [
         "#91cbbc", "#e4ae49", "#179884", "#d97745", "#b05c87", "#c33d49", "#4784d4", "#9672cf"
     ];
-    private readonly string[] useColors = [
+    private static readonly string[] DefaultUseColors = [
         "#4784d4", "#179884", "#a474c4", "#e4ae49", "#d97745", "#c05b83", "#6d80af", "#78ac55",
         "#22a4c5", "#d45b4a", "#8a76c8", "#b48f5d", "#8d97a3", "#467567", "#6378b0", "#b2695e", "#91cbbc"
     ];
@@ -23,10 +23,10 @@ internal sealed partial class MainView
         Style = "display:flex;flex-direction:column;gap:4px;margin:4px 0 6px;flex-shrink:0;",
         Children = [
             DistributionRow("状态分布", UseOptions, distributionUse, value => distributionUse = value,
-                PageDistribution.ByState(usage, distributionUse), PhysicalPages.States, stateColors,
+                PageDistribution.ByState(usage, distributionUse), PhysicalPages.States, palette.States,
                 SnapshotTables.StateOrder, () => _ = FilterPagesAsync(distributionUse, -1)),
             DistributionRow("用途分布", StateOptions, distributionState, value => distributionState = value,
-                PageDistribution.ByUse(usage, distributionState), PhysicalPages.Uses, useColors,
+                PageDistribution.ByUse(usage, distributionState), PhysicalPages.Uses, palette.Uses,
                 Enumerable.Range(0, PhysicalPages.Uses.Length), () => _ = FilterPagesAsync(-1, distributionState))
         ]
     };
