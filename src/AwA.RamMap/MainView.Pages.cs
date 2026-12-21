@@ -67,6 +67,16 @@ internal sealed partial class MainView
     private void BindPageSort(Table grid, PageSelection source)
     {
         var columns = MemoryPage.Pages.Columns;
+        if (tables?.Snapshot is { PageMap.FilePaths: not null } snapshot)
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = index =>
+            {
+                if (busy || index < 0 || index >= pageRows.Length) return;
+                var entry = source.ReadBatch(batch, snapshot.Ranges).ElementAt(index);
+                if (snapshot.PageMap.FilePath(entry.Index) is string path) _ = ShowPageFileAsync(path);
+            };
+        }
         grid.SortDirection = TableSortDirection.None;
         if (source.Sort is { } sort)
         {

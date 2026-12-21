@@ -123,7 +123,7 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         return term.Length == 0 ? files : [.. files.Where(row => row.Id.Contains(term, StringComparison.OrdinalIgnoreCase))];
     }
 
-    public TreeTableRow[] TreeFor(string? path)
+    public TreeTableRow[] TreeFor(string? path, string? branch = null, PageSelection? selection = null, int batch = 0)
     {
         if (FilePagesFor(path) is not { } file) return [];
         static TreeTableRow row(string id, string name, int pages, TreeTableRow[]? children = null) =>
@@ -131,10 +131,29 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
             {
                 ["name"] = name, ["pages"] = pages.ToString("N0"), ["size"] = PageMiB(pages)
             }, children);
+        TreeTableRow stateRow(int group, int state, int count)
+        {
+            string id = $"state-{group}-{state}";
+            TreeTableRow[] children = [new($"pending-{id}", new Dictionary<string, string> { ["name"] = "正在读取物理页…" })];
+            if (branch == id && selection is not null && Snapshot.PageMap is { } map)
+            {
+                children = [.. selection.ReadBatch(batch, Snapshot.Ranges).Select(entry =>
+                {
+                    int i = entry.Index;
+                    return new TreeTableRow($"page-{i}", new Dictionary<string, string>
+                    {
+                        ["name"] = $"0x{entry.Address:X16}",
+                        ["pages"] = map.FileOffset(i) is ulong offset ? $"0x{offset:X16}" : "—",
+                        ["size"] = map.IsImage(i) switch { true => "映像", false => "非映像", _ => "—" }
+                    });
+                })];
+            }
+            return row(id, PhysicalPages.States[state], count, children);
+        }
         return [row("total", "物理页合计", file.Total, [.. file.Objects.Select(item =>
             row($"file-{item.Group}", $"文件对象 {item.Group}", item.States.Sum(),
                 [.. Enumerable.Range(0, item.States.Length).Where(state => item.States[state] > 0)
-                    .Select(state => row($"{item.Group}-{state}", PhysicalPages.States[state], item.States[state]))]))])];
+                    .Select(state => stateRow(item.Group, state, item.States[state]))]))])];
     }
 
     public TableRow[] DetailsFor(string? path)

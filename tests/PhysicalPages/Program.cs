@@ -95,6 +95,12 @@ foreach (var (filePath, total) in fileTotals)
     Check(byFile.Count == total.Total && byState.Count == total.States[2] &&
         Enumerable.Range(0, reverse.BatchCount).SelectMany(b => reverse.ReadBatch(b, ranges)).Select(p => p.Index)
             .SequenceEqual(indices.Reverse()), "按文件跳转、筛选或跨组排序错误。");
+    foreach (var item in total.Objects)
+    {
+        var branch = new PageSelection(sortable, fileGroup: item.Group, state: 2);
+        Check(branch.Count == item.States[2] && branch.ReadBatch(0, ranges).All(entry => sortable.FileGroup(entry.Index) == item.Group),
+            "逐页分支不能混入同路径其他文件对象。");
+    }
     Check(total.Total == indices.Length && total.Objects.Sum(item => item.States.Sum()) == total.Total &&
         total.States[2] == indices.Count(i => PhysicalPages.State(sortable.Flags[i]) == 2), "文件状态或对象分组合计错误。");
 }

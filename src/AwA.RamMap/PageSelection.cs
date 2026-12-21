@@ -14,17 +14,19 @@ internal sealed class PageSelection
     public int? ProcessIndex { get; }
     public string? FilePath { get; }
     private readonly bool[]? fileGroups;
+    private readonly int? fileGroup;
     public PageSearch? Search { get; }
     public int Count { get; }
     public int BatchCount => (Count + BatchSize - 1) / BatchSize;
 
     public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null,
-        string? filePath = null, PageSearch? search = null)
+        string? filePath = null, PageSearch? search = null, int? fileGroup = null)
     {
         this.pages = pages;
         Search = search;
         ProcessIndex = processIndex;
         FilePath = filePath;
+        this.fileGroup = fileGroup;
         if (filePath is not null)
         {
             // 同一路径可能有多个文件对象。每个对象只比较一次路径，逐页扫描只查编号。
@@ -33,7 +35,7 @@ internal sealed class PageSelection
             for (int i = 0; i < paths.Length; i++)
                 fileGroups[i + 1] = string.Equals(filePath, paths[i], StringComparison.OrdinalIgnoreCase);
         }
-        Use = processIndex is not null ? 0 : filePath is not null ? 1 : use;
+        Use = processIndex is not null ? 0 : filePath is not null || fileGroup is not null ? 1 : use;
         State = state;
         if (search?.Index is int index)
         {
@@ -65,6 +67,7 @@ internal sealed class PageSelection
         ProcessIndex = source.ProcessIndex;
         FilePath = source.FilePath;
         fileGroups = source.fileGroups;
+        fileGroup = source.fileGroup;
         Sort = sort;
         sorted = sort?.Build(pages, processes, this);
     }
@@ -76,6 +79,7 @@ internal sealed class PageSelection
             && (State < 0 || PhysicalPages.State(flags) == State)
             && (Search is null || Search.Matches(pages, index))
             && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex)
+            && (fileGroup is null || pages.FileGroup(index) == fileGroup)
             && (fileGroups is null || (pages.FileGroup(index) is int group && group < fileGroups.Length && fileGroups[group]));
     }
 

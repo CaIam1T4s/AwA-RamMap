@@ -13,6 +13,11 @@ internal sealed partial class MainView
     private string? selectedFile;
     private TreeTableRow[] fileTree = [];
     private bool showFileProcesses;
+    private string[] expandedFiles = [];
+    private string? fileBranch;
+    private PageSelection? branchPages;
+    private int fileBatch;
+    private int branchRevision;
     private readonly Ref<Element> fileTreeHost = new();
     private int fileTreeHeight = 300;
     private bool ShowingFileTree => current == MemoryPage.FileDetails && fileTree.Length > 0 &&
@@ -30,18 +35,69 @@ internal sealed partial class MainView
     {
         Ref = fileTreeHost,
         Style = "flex:1;min-width:0;min-height:0;overflow:auto;",
-        Children = [new TreeTable
+        Children = [new Div { Style = "min-width:680px;", Children = [new TreeTable
         {
             Key = selectedFile,
-            Columns = [new("name", "文件对象 / 状态"), new("pages", "页数", true), new("size", "大小 (MiB)", true)],
+            Columns = [new("name", "对象 / 状态 / 物理地址", Width: "42%"), new("pages", "页数 / 文件偏移 (B)", true, Width: "33%"),
+                new("size", "大小 (MiB) / 类型", true, Width: "25%")],
             Rows = fileTree,
-            DefaultExpandedIds = ["total", fileTree[0].Children![0].Id],
+            ExpandedIds = expandedFiles,
+            ExpandedIdsChanged = ids => _ = ExpandFilesAsync(ids),
             Density = TreeTableDensity.Compact,
             ViewportHeight = fileTreeHeight,
             Striped = true,
             MotionLevelOverride = ArcMotionLevel.Full
-        }]
+        }] }]
     };
+
+    // 同时只展开一个状态的逐页明细，避免为大型映射文件创建数百万个树节点。
+    private async Task ExpandFilesAsync(IReadOnlyCollection<string> ids)
+    {
+        if (tables?.Snapshot.PageMap is not { } pages || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        var expanded = ids.Where(id => !id.StartsWith("state-", StringComparison.Ordinal)).ToList();
+        string? next = ids.FirstOrDefault(id => id.StartsWith("state-", StringComparison.Ordinal) && id != fileBranch)
+            ?? (fileBranch is not null && ids.Contains(fileBranch) ? fileBranch : null);
+        var parts = next?.Split('-');
+        if (parts is null || !expanded.Contains("total") || !expanded.Contains($"file-{parts[1]}")) next = null;
+        if (next is not null) expanded.Add(next);
+        expandedFiles = [.. expanded];
+        if (next == fileBranch) { Invalidate(); return; }
+        int revision = ++branchRevision;
+        fileBranch = next;
+        branchPages = null;
+        SetFileBatch(0);
+        if (next is null) return;
+        int group = int.Parse(parts![1]), state = int.Parse(parts[2]);
+        try
+        {
+            var result = await Task.Run(() => new PageSelection(new PageSelection(pages, state: state, fileGroup: group),
+                new PageSort(PageField.Offset, false), []));
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted || revision != branchRevision) return;
+                branchPages = result;
+                SetFileBatch(0);
+            });
+        }
+        catch (Exception ex)
+        {
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted || revision != branchRevision) return;
+                expandedFiles = [.. expandedFiles.Where(id => id != next)];
+                fileBranch = null;
+                notifications.Show($"读取文件页失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+                Invalidate();
+            });
+        }
+    }
+
+    private void SetFileBatch(int index)
+    {
+        fileBatch = index;
+        fileTree = tables?.TreeFor(selectedFile, fileBranch, branchPages, index) ?? [];
+        Invalidate();
+    }
 
     private void SwitchPage(MemoryPage page)
     {
@@ -74,7 +130,49 @@ internal sealed partial class MainView
     private void UpdateFileDetails()
     {
         fileDetails = tables?.DetailsFor(selectedFile) ?? [];
+        branchRevision++;
+        branchPages = null;
+        fileBranch = null;
         fileTree = tables?.TreeFor(selectedFile) ?? [];
+        expandedFiles = fileTree.Length == 0 ? [] : ["total", fileTree[0].Children![0].Id];
+    }
+
+    private async Task ShowPageFileAsync(string path)
+    {
+        if (busy || tables is not { } source || Root?.Host?.Dispatcher is not { } dispatcher) return;
+        // 实时视图首次从物理页反查时只构建原快照的文件索引，不刷新导致目标页变化。
+        busy = true;
+        Invalidate();
+        try
+        {
+            var indexed = source.FilePagesFor(path) is null
+                ? await Task.Run(() => SnapshotTables.FromSnapshot(source.Snapshot)) : source;
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted) return;
+                busy = false;
+                if (current == MemoryPage.Pages && tables == source && indexed.FilePagesFor(path) is not null)
+                {
+                    tables = indexed;
+                    fileQuery = string.Empty;
+                    selectedFile = indexed.Rows(MemoryPage.Files).First(row => StringComparer.OrdinalIgnoreCase.Equals(row.Id, path)).Id;
+                    showFileProcesses = false;
+                    UpdateFileRows();
+                    current = MemoryPage.FileDetails;
+                }
+                Invalidate();
+            });
+        }
+        catch (Exception ex)
+        {
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted) return;
+                busy = false;
+                notifications.Show($"读取文件明细失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+                Invalidate();
+            });
+        }
     }
 
     private void OpenFileDetails(int index)
@@ -127,7 +225,14 @@ internal sealed partial class MainView
                         }
                     ]
                 },
-                ShowingFileTree ? FileTree() : table
+                ShowingFileTree ? FileTree() : table,
+                ShowingFileTree && branchPages is { BatchCount: > 1 } branch ? new Div
+                {
+                    Style = "display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;gap:8px;padding:6px;",
+                    Children = [new Div { Class = "text-secondary", Children = [$"按偏移排序 · {branch.Count:N0} 页"] },
+                        new Pagination { Page = fileBatch + 1, TotalPages = branch.BatchCount, SiblingCount = 0,
+                            PageChanged = page => SetFileBatch(page - 1) }]
+                } : new Div()
             ]
         };
     }
