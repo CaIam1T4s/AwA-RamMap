@@ -208,7 +208,19 @@ try
     Check(loaded.FilePath(1) == @"C:\Windows\示例.dll", "文件路径快照往返错误。");
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = ["relative"] }.Validate(snapshot));
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
-    var (usage, owners) = loaded.CountByState(2);
+    var (usage, owners, standby) = loaded.CountByState(2);
+    Check(standby is [1, 0, 0, 0, 0, 1, 0, 0], "逐页优先级汇总错误。");
+    for (int level = 0; level < 8; level++)
+    {
+        var priority = new PageSelection(loaded, priority: level);
+        Check(priority.State == 2 && priority.Count == standby![level], "摘要与跳转后的备用页数不一致。");
+    }
+    var image = new PageSelection(loaded, priority: 5, image: true, search: new PageSearch(restored, "示例.dll"));
+    var orderedImage = new PageSelection(image, new PageSort(PageField.Offset, true), restored.Processes);
+    Check(orderedImage is { Use: 1, State: 2, Priority: 5, Image: true, Count: 1 } &&
+        orderedImage.ReadBatch(0, restored.Ranges).Single().Index == 1, "优先级、映像、搜索和排序联动错误。");
+    Check(new PageSelection(loaded, image: false, priority: 0).Count == 1 &&
+        new PageSelection(loaded, image: false, priority: 5).Count == 0, "非映像筛选错误。");
     Check(usage[0, 6] == 2 && usage[1, 2] == 2 && usage[PhysicalPages.Uses.Length, 1] == 1, "用途或状态合计错误。");
     Check(PageDistribution.ByUse(usage, -1).Sum() == loaded.Count && PageDistribution.ByState(usage, -1).Sum() == loaded.Count,
         "全部分布不能重复计算合计行。");
@@ -241,6 +253,8 @@ try
     var legacy = SnapshotFile.Open(path).PageMap!;
     Check(legacy.CountByState(1).PrivateByProcess[0] is null, "缺少归属信息不应补零。");
     Check(new PageSelection(legacy, processIndex: 0).Count == 0, "无归属数据不能匹配进程。");
+    Check(legacy.CountByState(1).Standby is null && new PageSelection(legacy, priority: 0).Count == 0 &&
+        new PageSelection(legacy, image: false).Count == 0, "旧快照未知属性不能作为零级或非映像匹配。");
     Check(!legacy.HasDetails && legacy.Priority(2) is null && legacy.IsImage(1) is null, "旧快照不应补造属性。");
     Reject(() => new PhysicalPageMap(map.Flags, new byte[2]).Validate(snapshot));
     var large = snapshot with { Ranges = [new(0, 1UL << 40)] };

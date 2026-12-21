@@ -54,24 +54,26 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
         ? Owners[index] : null;
 
     // 同一次遍历生成用途总表和进程私有页分布。未解析到任何私有页的进程保留 null。
-    public (int[,] Usage, int[]?[] PrivateByProcess) CountByState(int processCount)
+    public (int[,] Usage, int[]?[] PrivateByProcess, long[]? Standby) CountByState(int processCount)
     {
         int total = PhysicalPages.Uses.Length;
         int states = PhysicalPages.States.Length;
         var usage = new int[total + 1, states];
         var byProcess = new int[processCount][];
+        var standby = HasDetails ? new long[8] : null;
         for (int i = 0; i < Count; i++)
         {
             int state = PhysicalPages.State(Flags[i]);
             usage[PhysicalPages.Use(Flags[i]), state]++;
             usage[total, state]++;
+            if (state == 2 && standby is not null) standby[Attributes[i] & 7]++;
             if (ProcessIndex(i) is int index)
             {
                 var counts = byProcess[index] ??= new int[states];
                 counts[state]++;
             }
         }
-        return (usage, byProcess);
+        return (usage, byProcess, standby);
     }
 
     public void Set(int index, byte classification, byte attributes, ushort owner)

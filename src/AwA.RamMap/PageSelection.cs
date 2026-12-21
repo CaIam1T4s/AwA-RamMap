@@ -11,6 +11,8 @@ internal sealed class PageSelection
     public PageSort? Sort { get; }
     public int Use { get; }
     public int State { get; }
+    public int? Priority { get; }
+    public bool? Image { get; }
     public int? ProcessIndex { get; }
     public string? FilePath { get; }
     private readonly bool[]? fileGroups;
@@ -20,7 +22,7 @@ internal sealed class PageSelection
     public int BatchCount => (Count + BatchSize - 1) / BatchSize;
 
     public PageSelection(PhysicalPageMap pages, int use = -1, int state = -1, int? processIndex = null,
-        string? filePath = null, PageSearch? search = null, int? fileGroup = null)
+        string? filePath = null, PageSearch? search = null, int? fileGroup = null, int? priority = null, bool? image = null)
     {
         this.pages = pages;
         Search = search;
@@ -35,8 +37,10 @@ internal sealed class PageSelection
             for (int i = 0; i < paths.Length; i++)
                 fileGroups[i + 1] = string.Equals(filePath, paths[i], StringComparison.OrdinalIgnoreCase);
         }
-        Use = processIndex is not null ? 0 : filePath is not null || fileGroup is not null ? 1 : use;
-        State = state;
+        Priority = priority;
+        Image = image;
+        Use = processIndex is not null ? 0 : filePath is not null || fileGroup is not null || image is not null ? 1 : use;
+        State = priority is not null ? 2 : state;
         if (search?.Index is int index)
         {
             Count = (uint)index < (uint)pages.Count && Matches(index) ? 1 : 0;
@@ -64,6 +68,8 @@ internal sealed class PageSelection
         Count = source.Count;
         Use = source.Use;
         State = source.State;
+        Priority = source.Priority;
+        Image = source.Image;
         ProcessIndex = source.ProcessIndex;
         FilePath = source.FilePath;
         fileGroups = source.fileGroups;
@@ -77,6 +83,8 @@ internal sealed class PageSelection
         byte flags = pages.Flags[index];
         return (Use < 0 || PhysicalPages.Use(flags) == Use)
             && (State < 0 || PhysicalPages.State(flags) == State)
+            && (Priority is null || pages.Priority(index) == Priority)
+            && (Image is null || pages.IsImage(index) == Image)
             && (Search is null || Search.Matches(pages, index))
             && (ProcessIndex is null || pages.ProcessIndex(index) == ProcessIndex)
             && (fileGroup is null || pages.FileGroup(index) == fileGroup)

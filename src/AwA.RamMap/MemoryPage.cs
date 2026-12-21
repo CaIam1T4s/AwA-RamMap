@@ -24,7 +24,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("峰值工作集 (MiB)", 182), ("私有物理 (MiB)", 162), ("私有活动 (MiB)", 162), ("私有备用 (MiB)", 162),
         ("私有已修改 (MiB)", 182), ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
     public static readonly MemoryPage Priority = new("优先级摘要",
-        ("优先级", 120), ("备用 (MiB)", 164), ("备用页数", 156), ("累计重新分配页数", 206));
+        ("优先级", 120), ("备用 (MiB)", 144), ("备用占比 (%)", 146), ("备用页数", 140), ("累计重新分配页数", 206));
     public static readonly MemoryPage Pages = new("物理页",
         ("物理地址", 179), ("页框号", 114), ("用途", 123), ("状态", 122),
         ("备用优先级", 142), ("进程", 174), ("PID", 96), ("文件对象编号", 158), ("映像", 98),
@@ -48,6 +48,8 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
 internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
 {
     public MemorySnapshot Snapshot { get; } = snapshot;
+    public long? StandbyTotal { get; private set; }
+    public decimal? RepurposedTotal { get; private set; }
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
     private Dictionary<string, FilePageTotals> filePages = new(StringComparer.OrdinalIgnoreCase);
@@ -74,9 +76,7 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
             overview.Add(metric("已修改", lists.Modified));
             overview.Add(metric("修改未写回", lists.ModifiedNoWrite));
             overview.Add(metric("损坏", lists.Bad));
-            tables.rows[MemoryPage.Priority] = [.. lists.Standby.Select((pages, index) =>
-                MemoryPage.Priority.Row(index.ToString(), index.ToString(), size(pages), pages.ToString("N0"),
-                    lists.Repurposed[index].ToString("N0")))];
+            tables.RepurposedTotal = lists.Repurposed.Sum(n => (decimal)n);
         }
         TableRow performance(string name, long pages) => snapshot.ImportedFromRamMap
             ? MemoryPage.Overview.Row(name, name, "—", "—") : metric(name, pages);
@@ -88,6 +88,16 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         tables.rows[MemoryPage.Overview] = [.. overview];
         var counts = snapshot.PageMap?.CountByState(snapshot.Processes.Length);
         if (counts is { } summary) tables.BuildUsage(summary.Usage);
+        // 实时列表与逐页查询时间不同；优先用可跳转到的实际页面统计。
+        if ((counts?.Standby ?? snapshot.Lists?.Standby) is { } standby)
+        {
+            long total = standby.Sum();
+            tables.StandbyTotal = total;
+            tables.rows[MemoryPage.Priority] = [.. standby.Select((pages, index) =>
+                MemoryPage.Priority.Row(index.ToString(), index.ToString(), size(pages),
+                    total == 0 ? "—" : (100d * pages / total).ToString("0.00"), pages.ToString("N0"),
+                    snapshot.Lists?.Repurposed[index].ToString("N0") ?? "—"))];
+        }
         string processSize(long bytes) => snapshot.ImportedFromRamMap ? "—" : MiB(bytes);
         tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
         {

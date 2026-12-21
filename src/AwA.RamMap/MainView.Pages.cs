@@ -32,25 +32,62 @@ internal sealed partial class MainView
     private static readonly SelectOption[] UseOptions = FilterOptions("全部用途", PhysicalPages.Uses);
     private static readonly SelectOption[] StateOptions = FilterOptions("全部状态", PhysicalPages.States);
 
-    private Div PageFilters(PageSelection currentSelection)
+    private static readonly SelectOption[] PriorityOptions = FilterOptions("全部优先级",
+        [.. Enumerable.Range(0, 8).Select(i => $"备用 {i} 级")]);
+    private static readonly SelectOption[] ImageOptions = FilterOptions("全部类型", ["非映像", "映像"]);
+
+    private Div PageFilter(SelectOption[] options, int selected, Action<int> change, int width = 144) => new()
     {
-        Div filter(SelectOption[] options, int selected, Action<int> change) => new()
+        Style = $"width:{width}px;flex-shrink:0;",
+        Children = [new Select
         {
-            Style = "width:144px;flex-shrink:0;",
-            Children = [new Select
+            Size = ControlSize.Small, Options = options, Disabled = busy,
+            Value = selected.ToString(), ValueChanged = value => change(int.Parse(value))
+        }]
+    };
+
+    private Div PageFilters(PageSelection source) => new()
+    {
+        Style = "display:flex;gap:8px;margin-left:auto;",
+        Children = [
+            PageFilter(UseOptions, source.Use, use => _ = FilterPagesAsync(use, source.State, priority: source.Priority,
+                image: use == 1 ? source.Image : null)),
+            PageFilter(StateOptions, source.State, state => _ = FilterPagesAsync(source.Use, state,
+                source.ProcessIndex, source.FilePath, state == 2 ? source.Priority : null, source.Image))
+        ]
+    };
+
+    private Node PriorityContent(Table grid, Div table, long total)
+    {
+        bool canOpen = tables!.Snapshot.PageMap is { HasDetails: true };
+        if (canOpen)
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = index =>
             {
-                Size = ControlSize.Small, Options = options, Disabled = busy,
-                Value = selected.ToString(), ValueChanged = value => change(int.Parse(value))
-            }]
-        };
+                // Arc 返回排序前的原始行号，恰好是 0–7 的优先级。
+                if ((uint)index < 8) _ = FilterPagesAsync(-1, 2, priority: index);
+            };
+        }
         return new Div
         {
-            Style = "display:flex;gap:8px;margin-left:auto;",
-            Children = [
-                filter(UseOptions, currentSelection.Use, use => _ = FilterPagesAsync(use, currentSelection.State)),
-                filter(StateOptions, currentSelection.State, state =>
-                    _ = FilterPagesAsync(currentSelection.Use, state, currentSelection.ProcessIndex, currentSelection.FilePath))
-            ]
+            Style = "display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;",
+            Children = [new Div
+            {
+                Style = "display:flex;align-items:center;flex-shrink:0;gap:8px;padding:6px 10px;",
+                Children = [new Div
+                {
+                    Style = "flex:1;min-width:0;",
+                    Children = [
+                        new Div { Children = [$"备用合计 {total:N0} 页 · {SnapshotTables.MiB(total * tables.Snapshot.Memory.PageSize)} MiB"] },
+                        new Div { Class = "text-secondary", Children = [$"累计重新分配 {tables.RepurposedTotal?.ToString("N0") ?? "—"} 页"] }
+                    ]
+                }, new Button
+                {
+                    Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = !canOpen || busy,
+                    Children = ["全部备用页"], OnClick = e => _ = FilterPagesAsync(-1, 2)
+                }]
+            }, table]
         };
     }
 
@@ -92,11 +129,13 @@ internal sealed partial class MainView
         };
     }
 
-    private Task FilterPagesAsync(int use, int state, int? processIndex = null, string? filePath = null)
+    private Task FilterPagesAsync(int use, int state, int? processIndex = null, string? filePath = null,
+        int? priority = null, bool? image = null)
     {
         if (tables?.Snapshot.PageMap is not { } pages) return Task.CompletedTask;
         var search = current == MemoryPage.Pages ? selection?.Search : null;
-        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex, filePath, search), selection?.Sort);
+        return UpdatePagesAsync(() => new PageSelection(pages, use, state, processIndex, filePath, search,
+            priority: priority, image: image), selection?.Sort);
     }
 
     private void FindPages(string query)
@@ -105,20 +144,32 @@ internal sealed partial class MainView
         query = query.Trim();
         if (query == (source.Search?.Query ?? string.Empty)) return;
         _ = UpdatePagesAsync(() => new PageSelection(pages, source.Use, source.State, source.ProcessIndex,
-            source.FilePath, query.Length == 0 ? null : new PageSearch(snapshot, query)), source.Sort);
+            source.FilePath, query.Length == 0 ? null : new PageSearch(snapshot, query),
+            priority: source.Priority, image: source.Image), source.Sort);
     }
 
     private Div PageSearchBar(PageSelection source) => new()
     {
         Style = "display:flex;align-items:center;padding:0 6px 6px;gap:6px;flex-shrink:0;",
         Children = [
+            tables!.Snapshot.PageMap is { HasDetails: true } ? new Div
+            {
+                Style = "display:flex;gap:6px;flex-shrink:0;",
+                Children = [
+                    PageFilter(PriorityOptions, source.Priority ?? -1, p => _ = FilterPagesAsync(source.Use, source.State,
+                        source.ProcessIndex, source.FilePath, p < 0 ? null : p, source.Image), 120),
+                    PageFilter(ImageOptions, source.Image switch { true => 1, false => 0, null => -1 }, i =>
+                        _ = FilterPagesAsync(source.Use, source.State, i < 0 ? source.ProcessIndex : null,
+                            source.FilePath, source.Priority, i < 0 ? null : i == 1), 106)
+                ]
+            } : new Div(),
             new Div
             {
                 Ref = searchHost, Style = "flex:1;min-width:0;",
                 Children = [new SearchField
                 {
                     Size = ControlSize.Small, Value = pageQuery, Disabled = busy,
-                    Placeholder = "0x 物理地址、页框号、pid:编号、进程名或路径",
+                    Placeholder = "地址、页框、进程或路径",
                     ValueChanged = value =>
                     {
                         pageQuery = value;
@@ -215,7 +266,7 @@ internal sealed partial class MainView
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
                             Children = [new Div { Class = "truncate", Style = "max-width:126px;", Children = [scope] },
                                 new Svg(ArcIcons.X) { Width = 14, Height = 14 }],
-                            OnClick = e => _ = FilterPagesAsync(-1, selection!.State)
+                            OnClick = e => _ = FilterPagesAsync(-1, selection!.State, priority: selection.Priority, image: selection.Image)
                         } : new Div(),
                         new Div
                         {

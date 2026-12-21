@@ -409,6 +409,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Children = [grid]
         };
         if (current == MemoryPage.Pages) return PageContent(table);
+        if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);
         if (current != MemoryPage.Overview) return table;
 
