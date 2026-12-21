@@ -78,19 +78,22 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
                 MemoryPage.Priority.Row(index.ToString(), index.ToString(), size(pages), pages.ToString("N0"),
                     lists.Repurposed[index].ToString("N0")))];
         }
-        overview.Add(metric("系统缓存", m.SystemCache));
-        overview.Add(metric("分页池", m.KernelPaged));
-        overview.Add(metric("非分页池", m.KernelNonpaged));
-        overview.Add(metric("已提交", m.CommitTotal));
-        overview.Add(metric("提交上限", m.CommitLimit));
+        TableRow performance(string name, long pages) => snapshot.ImportedFromRamMap
+            ? MemoryPage.Overview.Row(name, name, "—", "—") : metric(name, pages);
+        overview.Add(performance("系统缓存", m.SystemCache));
+        overview.Add(performance("分页池", m.KernelPaged));
+        overview.Add(performance("非分页池", m.KernelNonpaged));
+        overview.Add(performance("已提交", m.CommitTotal));
+        overview.Add(performance("提交上限", m.CommitLimit));
         tables.rows[MemoryPage.Overview] = [.. overview];
         var counts = snapshot.PageMap?.CountByState(snapshot.Processes.Length);
         if (counts is { } summary) tables.BuildUsage(summary.Usage);
+        string processSize(long bytes) => snapshot.ImportedFromRamMap ? "—" : MiB(bytes);
         tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
         {
             var states = counts?.PrivateByProcess[index];
             return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.Id.ToString(), p.SessionId?.ToString() ?? "—",
-                MiB(p.WorkingSet), MiB(p.PrivateBytes), MiB(p.PeakWorkingSet), PageMiB(states?.Sum()),
+                processSize(p.WorkingSet), processSize(p.PrivateBytes), processSize(p.PeakWorkingSet), PageMiB(states?.Sum()),
                 PageMiB(states?[6]), PageMiB(states?[2]), PageMiB(states?[3]), PageMiB(states?[4]),
                 PageMiB(states?[7]), PageMiB(states?[5]));
         })];

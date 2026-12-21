@@ -49,6 +49,8 @@
 
 `MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
 
+[RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面仍按本项目规则将已清零和空闲页归入未分配。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
+
 [SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 以 `AwA-RamMap` 加版本字节 2 为文件头，随后为小端长度及 `System.Text.Json` 源生成的元数据（最多 64 MiB）、列数和各数据列。文件上限 4 GiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
 - `GetPerformanceInfo` 返回以页为单位的物理内存、缓存、内核池和提交计数。已用量按总量减可用量计算。各指标有重叠，不能对表格逐行求和。

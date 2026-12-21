@@ -55,6 +55,13 @@ internal static class SnapshotFile
     public static MemorySnapshot Open(string path)
     {
         using var stream = File.OpenRead(path);
+        if (Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+        {
+            var imported = RamMapImport.Open(stream);
+            Validate(imported);
+            imported.PageMap!.Validate(imported);
+            return imported;
+        }
         if (stream.Length is <= 0 or > 4L * 1024 * 1024 * 1024) throw new InvalidDataException("快照为空或超过 4 GiB。");
         Document? document;
         try

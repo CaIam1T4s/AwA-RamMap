@@ -1,0 +1,192 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Xml;
+
+namespace AwA.RamMap;
+
+// RAMMap 1.62 的 amd64 XML 1.0。只读取本文件，不查询本机进程、路径或物理范围。
+internal static class RamMapImport
+{
+    private const long MaxFileBytes = 16L << 30;
+    private const int HeaderSize = 192;
+    private const int RecordSize = 24;
+    private static InvalidDataException Invalid(string section) => new($"RAMMap 快照中的 {section} 无效或不完整。");
+
+    public static MemorySnapshot Open(FileStream stream)
+    {
+        if (stream.Length is <= 0 or > MaxFileBytes) throw Invalid("文件长度");
+        using var xml = XmlReader.Create(stream, new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxFileBytes,
+            IgnoreWhitespace = true, IgnoreComments = true
+        });
+        try
+        {
+            if (!xml.IsStartElement("root") || xml.GetAttribute("Application") != "RamMap" ||
+                xml.GetAttribute("Version") != "1.0" || xml.GetAttribute("Architecture") != "amd64")
+                throw new InvalidDataException("仅支持 RAMMap 1.0 格式的 amd64 快照。");
+            xml.ReadStartElement("root");
+            var ranges = ReadRanges(xml);
+            var owners = new Dictionary<ulong, ushort>();
+            var processes = ReadProcesses(xml, owners);
+            var paths = ReadFiles(xml);
+            var pool = xml.IsStartElement("PoolInfo") ? PoolTags.Parse(ReadHex(xml, "PoolInfo", 32 << 20)) : null;
+            var states = ReadHex(xml, "ListCounts", 64);
+            var uses = ReadHex(xml, "UseCounts", 128);
+            var cross = ReadHex(xml, "PageUseCounts", 1024);
+            if (states.Length != 64 || uses.Length != 128 || cross.Length != 1024) throw Invalid("汇总表");
+            var snapshot = new MemorySnapshot(File.GetLastWriteTime(stream.SafeFileHandle), new PerformanceInfo { PageSize = 4096 },
+                null, processes, ranges, null) { ImportedFromRamMap = true };
+            int count = PhysicalPages.ValidateRanges(snapshot);
+            if (stream.Length < (HeaderSize + count * (long)RecordSize) * 2) throw Invalid("PfnDatabase 长度");
+            var result = ReadDatabase(xml, snapshot, count, owners, paths, pool, states, uses, cross);
+            xml.ReadEndElement();
+            if (xml.MoveToContent() != XmlNodeType.None) throw Invalid("尾部");
+            return result;
+        }
+        catch (XmlException ex) { throw new InvalidDataException($"RAMMap XML 无效（第 {ex.LineNumber} 行）。", ex); }
+        catch (OverflowException ex) { throw new InvalidDataException("RAMMap 数值越界。", ex); }
+    }
+
+    private static ulong Word(ReadOnlySpan<byte> bytes, int index) => BinaryPrimitives.ReadUInt64LittleEndian(bytes[(index * 8)..]);
+
+    private static PhysicalRange[] ReadRanges(XmlReader xml)
+    {
+        var raw = ReadHex(xml, "PhysRanges", 16 + 65536 * 16);
+        if (raw.Length < 32 || (raw.Length & 15) != 0 || Word(raw, 0) != 2 || Word(raw, 1) != (ulong)(raw.Length / 16 - 1))
+            throw Invalid("PhysRanges");
+        var ranges = new PhysicalRange[raw.Length / 16 - 1];
+        for (int i = 0; i < ranges.Length; i++)
+            ranges[i] = new(checked(Word(raw, 2 + 2 * i) * 4096), checked(Word(raw, 3 + 2 * i) * 4096));
+        return ranges;
+    }
+
+    private static ulong Key(XmlReader xml) => long.TryParse(xml.GetAttribute("Key"), NumberStyles.AllowLeadingSign,
+        CultureInfo.InvariantCulture, out long value) && value != 0 ? unchecked((ulong)value) : throw Invalid("Key");
+
+    private static ProcessMemory[] ReadProcesses(XmlReader xml, Dictionary<ulong, ushort> owners)
+    {
+        var result = new List<ProcessMemory>();
+        if (!xml.IsStartElement("ProcessList")) throw Invalid("ProcessList");
+        bool empty = xml.IsEmptyElement;
+        xml.ReadStartElement();
+        if (empty) return [];
+        while (xml.IsStartElement("Process"))
+        {
+            if (result.Count == ushort.MaxValue || xml.GetAttribute("Name") is not { Length: > 0 and <= 32767 } name ||
+                !int.TryParse(xml.GetAttribute("ProcessId"), out int pid) || pid <= 0 ||
+                !uint.TryParse(xml.GetAttribute("SessionId"), out uint session) ||
+                !owners.TryAdd(Key(xml) & 0xffffffffffffUL, (ushort)(result.Count + 1))) throw Invalid("Process");
+            result.Add(new(name, pid, 0, 0, 0, session == uint.MaxValue ? null : checked((int)session)));
+            // PFNs 为重复索引，归属直接从逐页记录获取。跳过时不创建大字符串。
+            xml.Skip();
+        }
+        xml.ReadEndElement();
+        return [.. result];
+    }
+
+    private static Dictionary<ulong, string> ReadFiles(XmlReader xml)
+    {
+        var paths = new Dictionary<ulong, string>();
+        if (!xml.IsStartElement("FileList")) throw Invalid("FileList");
+        bool empty = xml.IsEmptyElement;
+        xml.ReadStartElement();
+        if (empty) return paths;
+        long chars = 0;
+        while (xml.IsStartElement("File"))
+        {
+            if (paths.Count >= 1_000_000 || xml.GetAttribute("Path") is not { Length: > 0 and <= 32767 } path ||
+                (chars += path.Length) > 64 * 1024 * 1024 || !paths.TryAdd(Key(xml), path)) throw Invalid("File");
+            xml.Skip();
+        }
+        xml.ReadEndElement();
+        return paths;
+    }
+
+    private static MemorySnapshot ReadDatabase(XmlReader xml, MemorySnapshot snapshot, int count,
+        Dictionary<ulong, ushort> owners, Dictionary<ulong, string> paths, PoolTags? pool,
+        byte[] states, byte[] uses, byte[] cross)
+    {
+        if (!xml.IsStartElement("PfnDatabase")) throw Invalid("PfnDatabase");
+        var buffer = new byte[8192 * RecordSize];
+        ReadExactly(HeaderSize);
+        if (Word(buffer, 0) != 0x100000001UL || Word(buffer, 1) != (ulong)count) throw Invalid("PfnDatabase 头");
+        long[] repurposed = [.. Enumerable.Range(15, 8).Select(i => checked((long)Word(buffer, i)))];
+        var pages = PhysicalPageMap.Create(count);
+        var files = new Dictionary<ulong, ushort>();
+        long[] standby = new long[8];
+        long[] lists = new long[8];
+        long[] usages = new long[16];
+        long[] matrix = new long[128];
+        int index = 0;
+        foreach (var range in snapshot.Ranges)
+        {
+            int length = (int)(range.Length / 4096);
+            for (int first = 0; first < length; first += 8192)
+            {
+                int n = Math.Min(8192, length - first);
+                ReadExactly(n * RecordSize);
+                for (int j = 0; j < n; j++, index++)
+                {
+                    ulong frame = Word(buffer, 3 * j);
+                    if (Word(buffer, 3 * j + 1) != range.Start / 4096 + (ulong)(first + j)) throw Invalid("物理页号");
+                    PhysicalPages.Decode(pages, index, frame, Word(buffer, 3 * j + 2), owners, files, pool);
+                    int state = PhysicalPages.State(pages.Flags[index]);
+                    int use = (int)(frame & 15);
+                    lists[state]++;
+                    usages[use]++;
+                    matrix[use * 8 + state]++;
+                    if (pages.Priority(index) is int priority) standby[priority]++;
+                }
+            }
+        }
+        if (xml.ReadElementContentAsBinHex(buffer, 0, 1) != 0) throw Invalid("PfnDatabase 尾部");
+        Array.Clear(buffer);
+        CheckCounts(states, lists);
+        CheckCounts(uses, usages);
+        CheckCounts(cross, matrix);
+        if (files.Count != 0)
+        {
+            pages.FilePaths = new string?[files.Count];
+            foreach (var (key, group) in files)
+                if (paths.TryGetValue(key, out string? path) && (Path.IsPathFullyQualified(path) ||
+                    path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))) pages.FilePaths[group - 1] = path;
+        }
+        var memory = snapshot.Memory;
+        memory.PhysicalTotal = count;
+        memory.PhysicalAvailable = lists[0] + lists[1] + lists[2];
+        return snapshot with { PageMap = pages, Memory = memory,
+            Lists = new(lists[0], lists[1], lists[3], lists[4], lists[5], standby, repurposed) };
+
+        void ReadExactly(int length)
+        {
+            int offset = 0;
+            while (offset < length)
+            {
+                int read = xml.ReadElementContentAsBinHex(buffer, offset, length - offset);
+                if (read == 0) throw Invalid("PfnDatabase 数据");
+                offset += read;
+            }
+        }
+    }
+
+    private static void CheckCounts(byte[] raw, long[] counts)
+    {
+        for (int i = 0; i < counts.Length; i++)
+            if (Word(raw, i) != (ulong)counts[i]) throw Invalid("物理页汇总计数");
+    }
+
+    private static byte[] ReadHex(XmlReader xml, string name, int max)
+    {
+        if (!xml.IsStartElement(name)) throw Invalid(name);
+        var buffer = new byte[Math.Min(65536, max)];
+        using var result = new MemoryStream();
+        int n;
+        while ((n = xml.ReadElementContentAsBinHex(buffer, 0, buffer.Length)) > 0)
+        {
+            if (result.Length + n > max) throw Invalid(name);
+            result.Write(buffer, 0, n);
+        }
+        return result.ToArray();
+    }
+}

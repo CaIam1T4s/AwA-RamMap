@@ -23,7 +23,7 @@ internal static class Program
 #endif
         if (!SnapshotCommand.TryParse(options, out var command))
         {
-            Console.Error.WriteLine("用法：AwA.RamMap.exe [--open|-o|--save <文件.awaram>]");
+            Console.Error.WriteLine("用法：AwA.RamMap.exe [--open|-o <文件.awaram 或 文件.rmp> | --save <文件.awaram>]");
             return 2;
         }
         if (command.SavePath is { } path) return SnapshotCommand.Save(path);

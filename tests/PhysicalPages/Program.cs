@@ -48,6 +48,8 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+Check(SnapshotCommand.TryParse(["-o", "sample.RMP"], out var rmpCommand) && rmpCommand.OpenPath == "sample.RMP",
+    "应支持命令行只读导入 RMP。");
 Check(SnapshotCommand.TryParse([], out var live) && live == default, "无参数应启动实时视图。");
 foreach (var option in new[] { "--open", "-o" })
     Check(SnapshotCommand.TryParse([option, samplePath], out var open) && open == new SnapshotCommand(OpenPath: samplePath),
@@ -258,7 +260,54 @@ try
     Check(!SnapshotFile.Open(path).PageMap!.HasDetails, "验证失败不应覆盖原文件。");
 }
 finally { File.Delete(path); }
+TestRamMap();
 Console.WriteLine("物理页解码、归属与快照回归通过。");
+
+static void TestRamMap()
+{
+    string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.RMP");
+    string converted = Path.ChangeExtension(path, "awaram");
+    static string hex(params ulong[] words) => Convert.ToHexString(System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan()));
+    var header = new ulong[24];
+    header[0] = 0x100000001;
+    header[1] = 2;
+    header[15] = 789;
+    var uses = new ulong[16];
+    uses[0] = uses[1] = 1;
+    var matrix = new ulong[128];
+    matrix[6] = matrix[10] = 1;
+    var records = hex(0x60 | (42UL << 9), 1, 0x123000, 0x21 | (9UL << 9) | (4UL << 57), 8, 0x1001);
+    string xml = $"""
+        <root Application="RamMap" Version="1.0" Architecture="amd64">
+        <PhysRanges>{hex(2, 2, 1, 1, 8, 1)}</PhysRanges>
+        <ProcessList><Process Key="42" Name="示例" ProcessId="9" SessionId="4294967295"><PFNs/></Process></ProcessList>
+        <FileList><File Key="4096" Path="C:\A&amp;B.dll"/></FileList>
+        <ListCounts>{hex(0,0,1,0,0,0,1,0)}</ListCounts><UseCounts>{hex(uses)}</UseCounts>
+        <PageUseCounts>{hex(matrix)}</PageUseCounts><PfnDatabase>{hex(header)}{records}</PfnDatabase></root>
+        """;
+    try
+    {
+        File.WriteAllText(path, xml);
+        var data = SnapshotFile.Open(path);
+        Check(data.ImportedFromRamMap && data.Memory.PhysicalTotal == 2 && data.Memory.PhysicalAvailable == 1 &&
+            data.Lists!.Standby[4] == 1 && data.Lists.Repurposed[0] == 789 && data.Processes[0].SessionId is null &&
+            data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 && data.WorkingSets is null,
+            "RMP 进程、状态或离线数据错误。");
+        SnapshotFile.Save(converted, data);
+        var again = SnapshotFile.Open(converted);
+        Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
+            "RMP 转存丢失来源、路径或偏移。");
+        foreach (string invalid in new[] { xml.Replace("amd64", "x86"), xml.Replace("1.0", "2.0"), xml[..^12],
+            xml.Replace(records, records[..^4]), xml.Replace(records, records + "00"),
+            xml.Replace(records, records[..16] + hex(2) + records[32..]), xml.Replace(hex(matrix), hex(new ulong[128])),
+            "<!DOCTYPE root [<!ENTITY x 'x'>]>" + xml })
+        {
+            File.WriteAllText(path, invalid);
+            Reject(() => SnapshotFile.Open(path));
+        }
+    }
+    finally { File.Delete(path); File.Delete(converted); }
+}
 foreach (string input in args)
 {
     var data = SnapshotFile.Open(input);

@@ -16,6 +16,7 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
     ProcessMemory[] Processes, PhysicalRange[] Ranges, string? RangeError)
 {
     public FileWorkingSets? WorkingSets { get; init; }
+    public bool ImportedFromRamMap { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public PhysicalPageMap? PageMap { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]

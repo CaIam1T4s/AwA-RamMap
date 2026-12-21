@@ -142,6 +142,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 }
                 else
                 {
+                    options.FileTypes.Add(new FilePickerFileType("Sysinternals RAMMap 快照") { Patterns = { "*.rmp" } });
                     var path = openPath ?? (await storage!.OpenFileAsync(options))?.Path;
                     if (path is not null)
                     {
@@ -182,6 +183,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (tables is null) return string.Empty;
         var snapshot = tables.Snapshot;
+        if (snapshotName is not null && snapshot.ImportedFromRamMap)
+            return $"RAMMap 导入  ·  原文件修改时间 {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
         if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
         return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
     }

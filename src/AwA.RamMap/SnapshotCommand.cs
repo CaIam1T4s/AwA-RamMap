@@ -6,8 +6,10 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
     {
         command = default;
         if (args.Length == 0) return true;
-        if (args is not [var option, var path] || string.IsNullOrWhiteSpace(path) ||
-            !Path.GetExtension(path).Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase)) return false;
+        if (args is not [var option, var path] || string.IsNullOrWhiteSpace(path)) return false;
+        string extension = Path.GetExtension(path);
+        if (!extension.Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase) &&
+            !(option is "-o" or "--open" && extension.Equals(".rmp", StringComparison.OrdinalIgnoreCase))) return false;
         switch (option)
         {
             case "-o":
