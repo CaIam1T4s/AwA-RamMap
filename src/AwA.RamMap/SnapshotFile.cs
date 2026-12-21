@@ -35,12 +35,13 @@ internal static class SnapshotFile
                 writer.Write(Magic);
                 writer.Write(metadata.Length);
                 writer.Write(metadata);
-                writer.Write((byte)(map is null ? 0 : map.HasDetails ? 2 : 1));
+                writer.Write((byte)(map is null ? 0 : map.Locations is not null ? 3 : map.HasDetails ? 2 : 1));
                 if (map is not null)
                 {
                     var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(BlockSize)];
                     WriteColumn(writer, buffer, map.Flags);
                     if (map.Details is not null) WriteColumn(writer, buffer, map.Details);
+                    if (map.Locations is not null) WriteColumn(writer, buffer, map.Locations);
                 }
             }
             File.Move(temporary, path, overwrite);
@@ -115,13 +116,16 @@ internal static class SnapshotFile
             throw new InvalidDataException("不支持此快照格式或版本。");
         Validate(snapshot);
         int columns = reader.ReadByte();
-        if (columns > 2 || columns < 2 && document.PageFilePaths is not null) throw new InvalidDataException("快照列无效。");
+        if (columns > 3 || columns < 2 && document.PageFilePaths is not null) throw new InvalidDataException("快照列无效。");
         if (columns > 0)
         {
             int count = PhysicalPages.ValidateRanges(snapshot);
             var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(BlockSize)];
-            var map = new PhysicalPageMap(ReadColumn(count), columns == 2 ? ReadColumn(count * PhysicalPageMap.DetailBytes) : null)
-                { FilePaths = document.PageFilePaths };
+            var map = new PhysicalPageMap(ReadColumn(count), columns >= 2 ? ReadColumn(count * PhysicalPageMap.DetailBytes) : null)
+            {
+                FilePaths = document.PageFilePaths,
+                Locations = columns == 3 ? ReadColumn(count * PhysicalPageMap.LocationBytes) : null
+            };
             map.Validate(snapshot);
             snapshot = snapshot with { PageMap = map };
 

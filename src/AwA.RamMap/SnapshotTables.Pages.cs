@@ -40,6 +40,8 @@ internal sealed partial class SnapshotTables
                 PhysicalPages.Uses[PhysicalPages.Use(flags)], PhysicalPages.States[PhysicalPages.State(flags)],
                 pages.Priority(i)?.ToString() ?? "—", process?.Name ?? "—", process?.Id.ToString() ?? "—",
                 pages.FileGroup(i)?.ToString() ?? "—", pages.IsImage(i) switch { true => "是", false => "否", _ => "—" },
+                pages.FileOffset(i) is ulong offset ? $"0x{offset:X16}" : "—",
+                pages.VirtualAddress(i) is ulong va ? $"0x{va:X16}" : "—", pages.PoolTag(i) ?? "—",
                 pages.FilePath(i) ?? "—");
         })];
     }

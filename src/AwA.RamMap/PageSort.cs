@@ -1,7 +1,7 @@
 namespace AwA.RamMap;
 
 // 顺序与 MemoryPage.Pages 的列定义一致。物理范围按地址递增，地址和页框号直接使用原始索引。
-internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, File, Image, Path }
+internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, File, Image, Offset, VirtualAddress, PoolTag, Path }
 
 internal readonly record struct PageSort(PageField Field, bool Descending)
 {
@@ -19,10 +19,53 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
         return StringComparer.CurrentCultureIgnoreCase.Compare(a, b);
     }
 
-    // 各列只有有限种取值。只比较不同的键，再按原物理地址顺序稳定地填充索引。
+    // 地址和偏移可能有数百万个不同值。只为有值的页分配基数排序临时区，缺失值始终置后。
+    private int[]? SortLocations(PhysicalPageMap pages, PageSelection selection)
+    {
+        if (pages.Locations is null) return null;
+        var field = Field;
+        ulong? key(int i) => field switch
+        {
+            PageField.Offset => pages.FileOffset(i) >> 12,
+            PageField.VirtualAddress => pages.VirtualAddress(i) >> 12,
+            _ => pages.TagValue(i)
+        };
+        var indices = new int[selection.Count];
+        int known = 0, unknown = indices.Length;
+        for (int i = 0; i < pages.Count; i++)
+            if (selection.Matches(i))
+            {
+                if (key(i).HasValue) indices[known++] = i;
+                else indices[--unknown] = i;
+            }
+        if (known == 0) return null;
+        Array.Reverse(indices, known, indices.Length - known);
+        var temp = new int[known];
+        var counts = new int[65536];
+        int mask = Descending ? 65535 : 0;
+        int digit(int i, int shift) => (int)((key(i).GetValueOrDefault() >> shift) & 65535) ^ mask;
+        for (int shift = 0; shift < 48; shift += 16)
+        {
+            Array.Clear(counts);
+            for (int j = 0; j < known; j++) counts[digit(indices[j], shift)]++;
+            int start = 0;
+            for (int j = 0; j < counts.Length; j++)
+            {
+                int n = counts[j];
+                counts[j] = start;
+                start += n;
+            }
+            for (int j = 0; j < known; j++) temp[counts[digit(indices[j], shift)]++] = indices[j];
+            temp.CopyTo(indices, 0);
+        }
+        return indices;
+    }
+
+    // 其余列只有有限种取值。只比较不同的键，再按原物理地址顺序稳定地填充索引。
     internal int[]? Build(PhysicalPageMap pages, ProcessMemory[] processes, PageSelection selection)
     {
         if (ByAddress || selection.Count < 2) return null;
+        if (Field is PageField.Offset or PageField.VirtualAddress or PageField.PoolTag) return SortLocations(pages, selection);
         var field = Field;
         int key(int i) => field switch
         {

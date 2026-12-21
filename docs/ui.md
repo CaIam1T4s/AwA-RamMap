@@ -62,7 +62,7 @@
 
 [PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未分配统计。
 
-[PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性和 2 字节归属索引。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
+[PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性、2 字节归属索引和 6 字节可选位置列。位置列按用途保存 `FILEOFFSET_INFORMATION.Offset`（页单位）、对齐的用户虚拟页号或大池分配的四字节标签。[PoolTags.cs](../src/AwA.RamMap/PoolTags.cs) 只在解码期间按 `SystemBigPoolInformation` 范围匹配，冲突、非打印标签或查询失败则显示未知。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
 
 [PageFileNames.cs](../src/AwA.RamMap/PageFileNames.cs) 通过 `FileInfo` 只读查询文件名，结构参考 [MemInfo](https://github.com/zodiacon/WindowsInternals/tree/master/MemInfo)。仅接受已验证的 x64 日志布局 13，限制缓冲区为 32 MiB。核对对象键、卷键与卷序号，按 `QueryDosDeviceW` 结果转换盘符；对象键冲突、记录缺失或接口不兼容时不推测路径。验证时对照系统 DLL 路径，检查物理页路径排序、旧快照及截断记录。文件名查询与 PFN 枚举非原子，路径只供分析，应用不打开这些文件。
 
@@ -76,7 +76,7 @@
 
 [PageSearch.cs](../src/AwA.RamMap/PageSearch.cs) 只读取当前快照。地址、页框号按物理范围换算索引，不扫描全部页；名称与路径预先匹配进程及文件对象字典，再按编号筛选。物理页搜索通过回车或按钮提交，避免每次键入都重建全局索引。验证时检查跨物理范围、空洞和页内地址，确保切换状态筛选后仍保留搜索条件。
 
-物理页使用 Arc `Table.SortChanged` 和受控的 `SortKey`、`SortDirection`。Arc 只能排序传入的 256 行，因此 [PageSort.cs](../src/AwA.RamMap/PageSort.cs) 在后台先对全部匹配页排序再分页。地址和页框号直接正向或反向取组；其他列按不同键计数并稳定排列，相同键按物理地址递增，多个键时另用每个匹配页 4 字节的索引。检查排序时跨组翻页并切换状态筛选，第三次点击应恢复默认地址顺序。
+物理页使用 Arc `Table.SortChanged` 和受控的 `SortKey`、`SortDirection`。Arc 只能排序传入的 256 行，因此 [PageSort.cs](../src/AwA.RamMap/PageSort.cs) 在后台先对全部匹配页排序再分页。地址和页框号直接正向或反向取组；文件偏移、虚拟地址和标签按原始数值稳定基数排序，未知值置后；其他列按不同键计数并稳定排列，相同键按物理地址递增，多个键时另用每个匹配页 4 字节的索引。检查排序时跨组翻页并切换状态筛选，第三次点击应恢复默认地址顺序。
 
 ## 文件物理页与映射工作集
 

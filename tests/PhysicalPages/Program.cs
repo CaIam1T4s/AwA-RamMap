@@ -115,6 +115,7 @@ foreach (var source in new[] { new PageSelection(sortable), new PageSelection(so
         PageField.Pid => sortable.ProcessIndex(i) is int pid ? samples[pid].Id.ToString() : "—",
         PageField.File => sortable.FileGroup(i)?.ToString() ?? "—",
         PageField.Path => sortable.FilePath(i) ?? "—",
+        PageField.Offset or PageField.VirtualAddress or PageField.PoolTag => "—",
         _ => sortable.IsImage(i) switch { true => "是", false => "否", _ => "—" }
     };
     var original = Enumerable.Range(0, source.BatchCount).SelectMany(b => source.ReadBatch(b, ranges));
@@ -124,7 +125,18 @@ foreach (var source in new[] { new PageSelection(sortable), new PageSelection(so
     Check(actual.SequenceEqual(expected), $"全局排序错误：{field}，降序={descending}。");
 }
 
-var map = new PhysicalPageMap(new byte[5], new byte[5 * PhysicalPageMap.DetailBytes]);
+var poolBytes = new byte[32];
+BinaryPrimitives.WriteInt32LittleEndian(poolBytes, 1);
+BinaryPrimitives.WriteUInt64LittleEndian(poolBytes.AsSpan(8), 0x8001);
+BinaryPrimitives.WriteUInt64LittleEndian(poolBytes.AsSpan(16), 8192);
+"Test"u8.CopyTo(poolBytes.AsSpan(24));
+var tags = PoolTags.Parse(poolBytes)!;
+Check(tags.Find(0x9000) == 0x54657374 && tags.Find(0xa000) == 0 && PoolTags.Parse(poolBytes[..31]) is null, "大池边界错误。");
+var poolMap = PhysicalPageMap.Create(2);
+PhysicalPages.Decode(poolMap, 0, 0x65, 0x9000, [], [], tags);
+PhysicalPages.Decode(poolMap, 1, 0x64, 0xb000, [], [], tags);
+Check(poolMap.PoolTag(0) == "Test" && poolMap.PoolTag(1) is null, "池标签归属错误。");
+var map = PhysicalPageMap.Create(5);
 var snapshot = new MemorySnapshot(DateTime.Now, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 },
     null, [new ProcessMemory("sample", 900, 4096, 4096, 4096, SessionId: 0)], [new(0, 8192), new(65536, 12288)], null)
     { PageMap = map };
@@ -134,10 +146,16 @@ Check(partial.PageMap is null && partial.PageError is not null && partial.Proces
     "物理页不可用时应保留常规数据并丢弃旧页。");
 var processes = new Dictionary<ulong, ushort> { [42] = 1 };
 var files = new Dictionary<ulong, ushort>();
-PhysicalPages.Decode(map, 0, 0x60 | (42UL << 9), 0, processes, files);
-PhysicalPages.Decode(map, 1, 0x21 | (5UL << 57), 0x1001, processes, files);
+PhysicalPages.Decode(map, 0, 0x60 | (42UL << 9), 0x7fff00001000, processes, files);
+PhysicalPages.Decode(map, 1, 0x21 | (5UL << 57) | (0x100000001UL << 9), 0x1001, processes, files);
 PhysicalPages.Decode(map, 2, 0x21, 0x1002, processes, files);
-PhysicalPages.Decode(map, 3, 0x60 | (43UL << 9), 0, processes, files);
+PhysicalPages.Decode(map, 3, 0x60 | (43UL << 9), 0xffff800000001000, processes, files);
+foreach (bool desc in new[] { true, false })
+{
+    var byOffset = new PageSelection(new PageSelection(map), new PageSort(PageField.Offset, desc), snapshot.Processes);
+    Check(byOffset.ReadBatch(0, snapshot.Ranges).Select(x => x.Index).SequenceEqual(desc ? [1, 2, 0, 3, 4] : new[] { 2, 1, 0, 3, 4 }),
+        "48 位偏移稳定排序错误。");
+}
 PhysicalPages.Decode(map, 4, 0x10 | (42UL << 9), 0, processes, files);
 Check(map.ProcessIndex(0) == 0 && map.ProcessIndex(3) is null && map.ProcessIndex(4) is null, "进程归属错误。");
 Check(map.Priority(0) is null && map.Priority(1) == 5 && map.Priority(2) == 0, "优先级错误。");
@@ -176,6 +194,9 @@ try
     Check(restored.Processes[0].SessionId == 0, "会话 0 不应被视作未知。");
     var loaded = restored.PageMap!;
     Check(loaded.Flags.SequenceEqual(map.Flags) && loaded.Details!.SequenceEqual(map.Details!), "快照往返错误。");
+    Check(loaded.VirtualAddress(0) == 0x7fff00001000 && loaded.VirtualAddress(3) is null &&
+        loaded.FileOffset(1) == 0x100000001000 && loaded.FileOffset(2) == 0 && loaded.FileOffset(0) is null,
+        "用户地址或文件偏移往返错误。");
     Check(loaded.FilePath(1) == @"C:\Windows\示例.dll", "文件路径快照往返错误。");
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = ["relative"] }.Validate(snapshot));
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
@@ -232,3 +253,18 @@ try
 }
 finally { File.Delete(path); }
 Console.WriteLine("物理页解码、归属与快照回归通过。");
+foreach (string input in args)
+{
+    var data = SnapshotFile.Open(input);
+    var pages = data.PageMap ?? throw new InvalidDataException("样本缺少物理页。");
+    int va = 0, offset = 0, tagsFound = 0, ownersFound = 0, pathsFound = 0;
+    for (int i = 0; i < pages.Count; i++)
+    {
+        if (pages.VirtualAddress(i).HasValue) va++;
+        if (pages.FileOffset(i).HasValue) offset++;
+        if (pages.TagValue(i).HasValue) tagsFound++;
+        if (pages.ProcessIndex(i).HasValue) ownersFound++;
+        if (pages.FilePath(i) is not null) pathsFound++;
+    }
+    Console.WriteLine($"样本：{pages.Count} 页，私有地址 {va}，进程归属 {ownersFound}，偏移 {offset}，路径 {pathsFound}，池标签 {tagsFound}。");
+}

@@ -48,7 +48,7 @@ internal static partial class PhysicalPages
         int total = ValidateRanges(snapshot);
         if (total != snapshot.Memory.PhysicalTotal)
             throw new InvalidDataException("物理范围与系统总页数不一致，无法生成完整用途统计。");
-        var pages = new PhysicalPageMap(new byte[total], new byte[total * PhysicalPageMap.DetailBytes]);
+        var pages = PhysicalPageMap.Create(total);
         var request = GC.AllocateArray<ulong>(HeaderWords + IdentityWords * BatchSize, pinned: true);
         var files = new Dictionary<ulong, ushort>();
         try
@@ -75,6 +75,7 @@ internal static partial class PhysicalPages
         void Query()
         {
             var processes = ReadProcessOwners(snapshot.Processes);
+            var pool = PoolTags.Query();
             var query = CreateQuery(6, request); // SuperfetchPfnQuery
             int offset = 0;
             foreach (var range in snapshot.Ranges)
@@ -98,7 +99,7 @@ internal static partial class PhysicalPages
                         int slot = HeaderWords + j * IdentityWords;
                         if (request[slot + 1] != first + (ulong)(i + j))
                             throw new InvalidDataException("Windows 返回了不匹配的物理页号。");
-                        Decode(pages, offset++, request[slot], request[slot + 2], processes, files);
+                        Decode(pages, offset++, request[slot], request[slot + 2], processes, files, pool);
                     }
                 }
             }
@@ -106,7 +107,7 @@ internal static partial class PhysicalPages
     }
 
     internal static void Decode(PhysicalPageMap pages, int index, ulong frame, ulong reference,
-        Dictionary<ulong, ushort> processes, Dictionary<ulong, ushort> files)
+        Dictionary<ulong, ushort> processes, Dictionary<ulong, ushort> files, PoolTags? pool = null)
     {
         byte flags = (byte)(frame & 0x7f);
         byte attributes = State(flags) == 2 ? (byte)((frame >> 57) & 7) : (byte)0;
@@ -115,9 +116,15 @@ internal static partial class PhysicalPages
         {
             case 0:
                 owner = processes.GetValueOrDefault((frame >> 9) & KeyMask);
+                // u2 也可能是内核引用或合并页标记，不能直接作为可显示的用户虚拟地址。
+                if (reference < (1UL << 47) && reference % 4096 == 0) pages.SetLocation(index, reference >> 12);
+                break;
+            case 4 or 5:
+                pages.SetLocation(index, pool?.Find(reference) ?? 0);
                 break;
             case 1:
                 // 同一文件对象在当前快照内编号，不等同于路径；不导出对象键。
+                pages.SetLocation(index, (frame >> 9) & KeyMask);
                 attributes |= (byte)((reference & 1) << 3);
                 ulong key = reference & ~3UL;
                 if (key != 0 && !files.TryGetValue(key, out owner) && files.Count < ushort.MaxValue)
