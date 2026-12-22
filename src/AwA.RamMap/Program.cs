@@ -61,11 +61,12 @@ public sealed class RamMapApplication : Application
     {
         if (Lifetime is DesktopApplicationLifetime desktop)
         {
+            var settings = UserSettings.Load();
             var window = new Window(new WindowOptions
             {
                 Title = "AwA-RamMap",
                 Decorations = WindowDecorations.None,
-                Size = new Size(1120, 796)
+                Size = settings.WindowSize
             })
             {
                 MinWidth = 560,

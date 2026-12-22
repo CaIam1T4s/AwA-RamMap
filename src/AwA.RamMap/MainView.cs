@@ -8,7 +8,8 @@ namespace AwA.RamMap;
 
 internal sealed partial class MainView(Window window, string? startupSnapshot) : Component
 {
-    private readonly TableViewport viewport = new();
+    private readonly UserSettings settings = UserSettings.Load();
+    private TableViewport viewport = null!;
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
     private enum Operation { Refresh, Open, Save }
@@ -17,6 +18,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
     private bool showSearchHelp;
+    private Table? pageTable;
+    private int selectedPageOrdinal = -1;
+    private int findOrdinal = -1;
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
 
@@ -26,6 +30,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     protected override void OnMount()
     {
+        current = MemoryPage.Find(settings.PageName) ?? MemoryPage.Overview;
+        viewport = new TableViewport(settings);
         ArcTheme.Attach(Root!);
         if (Root!.Host is { } host) host.Pipeline.ScrollbarStyle = ScrollbarStyle.Overlay;
         window.NonClientHitTest = HitTest;
@@ -40,6 +46,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         Root!.LayoutCompleted -= UpdateSize;
         Root.Input.PreviewKeyDown -= HandleShortcut;
+        viewport.CaptureWidths(GridPage.Name);
+        settings.Save(window, current.Name);
         viewport.Detach();
         window.StateChanged -= UpdateCaption;
         window.NonClientHitTest = null;
@@ -55,20 +63,28 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             fileTreeHeight = height;
             InvalidateFromLayout();
         }
-        else if (viewport.Measure(GridPage.Columns)) InvalidateFromLayout();
+        else
+        {
+            viewport.CaptureWidths(GridPage.Name);
+            if (viewport.Measure(GridPage.Columns, GridPage.Name)) InvalidateFromLayout();
+        }
     }
 
     private void HandleShortcut(KeyEvent e)
     {
         if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || colorDraft is not null || pendingCleanup is not null) return;
-        if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
+        if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
+            NavigateFind(1);
+        else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
+            NavigateFind(-1);
+        else if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
             (current == MemoryPage.Processes || current == MemoryPage.Files || current == MemoryPage.Pages) &&
             searchHost.Current is { } host &&
             FindInput(host) is { } input && input.Focus())
             input.SelectAll();
-        else return;
+        else if (e.PhysicalKey != PhysicalKey.F3 || current != MemoryPage.Pages) return;
         e.PreventDefault();
         e.StopPropagation();
     }
@@ -169,7 +185,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 UpdateFileRows();
                 showUsage = next.Snapshot.PageMap is not null && (previous?.PageMap is null || showUsage);
                 pageQuery = string.Empty;
+                findOrdinal = -1;
+                selectedPageOrdinal = -1;
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
+                if (selection is { } initial && settings.PhysicalSort is { } sort)
+                    selection = new PageSelection(initial, sort, next.Snapshot.Processes);
                 SetBatch(0);
             }
             busy = false;
@@ -376,7 +396,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         var grid = new Table
         {
             Key = GridPage.Name,
-            Columns = viewport.ColumnsFor(GridPage.Columns),
+            Columns = viewport.ColumnsFor(GridPage.Columns, GridPage.Name),
             Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
                 : current == MemoryPage.Files ? filteredFiles
                 : current == MemoryPage.FileDetails ? fileDetails
@@ -395,6 +415,20 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Striped = true,
             Bordered = true
         };
+        if (current != MemoryPage.Pages)
+        {
+            if (settings.TableSort(current.Name) is { } savedSort)
+            {
+                grid.SortKey = savedSort.Key;
+                grid.SortDirection = savedSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
+            }
+            grid.SortChanged = (key, direction) =>
+            {
+                settings.SetTableSort(current.Name, direction == TableSortDirection.None ? null : key,
+                    direction == TableSortDirection.None ? null : direction == TableSortDirection.Descending);
+                settings.Save(window, current.Name);
+            };
+        }
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {

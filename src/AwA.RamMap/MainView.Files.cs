@@ -101,7 +101,9 @@ internal sealed partial class MainView
 
     private void SwitchPage(MemoryPage page)
     {
+        viewport.CaptureWidths(GridPage.Name);
         current = page;
+        settings.Save(window, current.Name);
         if (current.IsFilePage && snapshotName is null && tables?.Snapshot.WorkingSets is null && !busy)
             Refresh();
         else

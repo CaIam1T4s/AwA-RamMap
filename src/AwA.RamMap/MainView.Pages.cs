@@ -24,6 +24,40 @@ internal sealed partial class MainView
         batch = index;
         targetBatch = index + 1;
         pageRows = selection is null ? [] : tables!.PageRows(selection, index);
+        int local = selectedPageOrdinal - index * PageSelection.BatchSize;
+        if (pageTable is not null) pageTable.SelectedIndex = local >= 0 && local < pageRows.Length ? local : null;
+    }
+
+    private void NavigateFind(int direction)
+    {
+        if (busy || selection is not { Search: not null } source || source.Count == 0 ||
+            Root?.Host?.Dispatcher is not { } dispatcher) return;
+        findOrdinal = SearchCursor.Move(findOrdinal, source.Count, direction);
+        int ordinal = findOrdinal;
+        busy = true;
+        Invalidate();
+        _ = Task.Run(() =>
+        {
+            int index = source.ReadBatch(ordinal / PageSelection.BatchSize, tables!.Snapshot.Ranges)
+                .ElementAt(ordinal % PageSelection.BatchSize).Index;
+            dispatcher.Post(() =>
+            {
+                if (!IsMounted || selection != source) return;
+                batch = ordinal / PageSelection.BatchSize;
+                targetBatch = batch + 1;
+                selectedPageOrdinal = ordinal;
+                pageRows = tables!.PageRows(source, batch);
+                busy = false;
+                Invalidate();
+                if (Root is { Clock: { } clock })
+                    clock.Schedule(TimeSpan.FromMilliseconds(80), () =>
+                    {
+                        if (!IsMounted || selection != source) return;
+                        pageTable?.ScrollToRow(ordinal % PageSelection.BatchSize);
+                        Invalidate();
+                    });
+            });
+        });
     }
 
     private static SelectOption[] FilterOptions(string all, string[] labels) =>
@@ -127,6 +161,9 @@ internal sealed partial class MainView
                 }
             };
         }
+        int local = selectedPageOrdinal - batch * PageSelection.BatchSize;
+        grid.SelectedIndex = local >= 0 && local < pageRows.Length ? local : null;
+        grid.OnReady = ready => pageTable = ready;
         grid.SortDirection = TableSortDirection.None;
         if (source.Sort is { } sort)
         {
@@ -138,6 +175,8 @@ internal sealed partial class MainView
             int column = Array.FindIndex(columns, c => c.Key == key);
             PageSort? order = column < 0 || direction == TableSortDirection.None ? null
                 : new PageSort((PageField)column, direction == TableSortDirection.Descending);
+            settings.PhysicalSort = order;
+            settings.Save(window, current.Name);
             _ = UpdatePagesAsync(() => source, order);
         };
     }
@@ -155,10 +194,15 @@ internal sealed partial class MainView
     {
         if (busy || selection is not { } source || tables?.Snapshot is not { PageMap: { } pages } snapshot) return;
         query = query.Trim();
-        if (query == (source.Search?.Query ?? string.Empty)) return;
+        if (query == (source.Search?.Query ?? string.Empty))
+        {
+            if (query.Length > 0) { findOrdinal = -1; NavigateFind(1); }
+            return;
+        }
+        findOrdinal = -1;
         _ = UpdatePagesAsync(() => new PageSelection(pages, source.Use, source.State, source.ProcessIndex,
             source.FilePath, query.Length == 0 ? null : new PageSearch(snapshot, query),
-            priority: source.Priority, image: source.Image), source.Sort);
+            priority: source.Priority, image: source.Image), source.Sort, navigateFirst: query.Length > 0);
     }
 
     private Dialog SearchHelpDialog() => new()
@@ -222,7 +266,7 @@ internal sealed partial class MainView
         ]
     };
 
-    private async Task UpdatePagesAsync(Func<PageSelection> select, PageSort? sort)
+    private async Task UpdatePagesAsync(Func<PageSelection> select, PageSort? sort, bool navigateFirst = false)
     {
         if (busy || tables is null || Root?.Host?.Dispatcher is not { } dispatcher) return;
         var processes = tables.Snapshot.Processes;
@@ -249,11 +293,15 @@ internal sealed partial class MainView
         {
             if (!IsMounted) return;
             selection = filtered;
+            findOrdinal = -1;
+            selectedPageOrdinal = -1;
             pageQuery = filtered.Search?.Query ?? string.Empty;
             SetBatch(0);
             busy = false;
             if (current == origin && origin != MemoryPage.Pages) SwitchPage(MemoryPage.Pages);
             else Invalidate();
+            if (navigateFirst && filtered.Count > 0 && Root is { } root && root.Clock is { } clock)
+                clock.Schedule(TimeSpan.FromMilliseconds(100), () => NavigateFind(1));
         });
     }
 
@@ -264,7 +312,7 @@ internal sealed partial class MainView
         Size = ControlSize.Small,
         Options = UsageOptions,
         Value = showUsage ? "usage" : "overview",
-        ValueChanged = value => { showUsage = value == "usage"; Invalidate(); }
+        ValueChanged = value => { viewport.CaptureWidths(GridPage.Name); showUsage = value == "usage"; settings.Save(window, current.Name); Invalidate(); }
     };
 
     // Arc 导航使用从 1 开始的组号，采集层使用从 0 开始的索引。
@@ -311,6 +359,17 @@ internal sealed partial class MainView
                     ]
                 },
                 selection is null ? new Div() : PageSearchBar(selection),
+                selection?.Search is null ? new Div() : new Div
+                {
+                    Style = "display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:0 6px 4px;",
+                    Children = [
+                        new Div { Class = "text-secondary", Children = ["F3 查找下一个 · Shift+F3 上一个"] },
+                        new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
+                            Children = ["上一个"], OnClick = _ => NavigateFind(-1) },
+                        new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
+                            Children = ["下一个"], OnClick = _ => NavigateFind(1) }
+                    ]
+                },
                 table,
                 count == 0 ? new Div() : new Div
                 {

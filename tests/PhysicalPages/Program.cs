@@ -48,6 +48,10 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+Check(Enumerable.Range(0, 605).Aggregate(-1, (current, _) => SearchCursor.Move(current, 605, 1)) == 604 &&
+    SearchCursor.Move(255, 605, 1) == 256 && SearchCursor.Move(256, 605, -1) == 255 &&
+    SearchCursor.Move(604, 605, 1) == 0 && SearchCursor.Move(0, 605, -1) == 604 && SearchCursor.Move(0, 0, 1) == -1,
+    "查找跨页、首尾循环导航错误。");
 Check(SnapshotCommand.TryParse(["-o", "sample.RMP"], out var rmpCommand) && rmpCommand.OpenPath == "sample.RMP",
     "应支持命令行只读导入 RMP。");
 Check(SnapshotCommand.TryParse([], out var live) && live == default, "无参数应启动实时视图。");
@@ -329,6 +333,21 @@ static void TestRamMap()
         }
     }
     finally { File.Delete(path); File.Delete(converted); }
+}
+if (args is ["--write-ui-sample", var output])
+{
+    const int count = 600;
+    var uiMap = PhysicalPageMap.Create(count);
+    for (int i = 0; i < count; i++)
+    {
+        uiMap.Set(i, 0x64, 0, 0);
+        uiMap.SetLocation(i, 0x54657374);
+    }
+    var sample = new MemorySnapshot(DateTime.UtcNow, new PerformanceInfo { PageSize = 4096, PhysicalTotal = count },
+        null, [], [new(0, 300 * 4096UL), new(0x200000, 300 * 4096UL)], null) { PageMap = uiMap };
+    SnapshotFile.Save(output, sample);
+    Console.WriteLine($"已写入 {count} 页的物理页查找测试样本：{output}");
+    return;
 }
 foreach (string input in args)
 {

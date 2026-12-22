@@ -31,9 +31,11 @@
 
 启动尺寸为 1120 × 796，最小尺寸为 560 × 520（逻辑像素）。所有窗口宽度使用相同的菜单内边距、页签间距、内容区外边距和概览内边距，不再按宽度切换布局。标题栏、菜单、搜索框、概览图例、分页栏和底栏不参与压缩，剩余空间由表格使用。表格始终使用官方 `TableDensity.Compact`，不覆盖字体、行高和单元格内边距。
 
+窗口尺寸、上次页签、各表列宽与排序及物理页全局排序写入 `HKCU\Software\AwA-RamMap` 的 `UserSettings`。列宽在窗口布局和关闭时从 Arc 表头测量，重启后作为 `TableColumn.Width` 初始值，拖动仍由 Arc `Table` 处理。普通表格使用 Arc `SortChanged` 保存排序键和方向。最大化状态不覆盖上次正常窗口尺寸。页签切换前先保存旧页列宽；变更用途统计视图也单独保存对应列宽。窗口尺寸限制为 560–4096px，列宽限制为 40–4096px，读取无效值使用默认布局；普通权限读取失败不影响启动。验证两种窗口尺寸、不同页签和宽表列宽跨重启恢复，且 560×520 窗口可横向滚动。
+
 内容区使用 Arc `Card`，外层布局节点保留固定外边距。进程和文件筛选共用 `SearchField` 的清除按钮和 `Badge` 计数。有物理页数据时，`SegmentedControl` 切换常规指标和用途统计。物理页用 `Pagination` 和小号 `NumberField` 导航，组号从 1 开始；`SiblingCount = 0` 为六位数组号和跳转框留出空间。升级后在最小窗口验证搜索清除、视图切换及首尾和中间组跳转。
 
-窗口快捷键使用 `Root.Input.PreviewKeyDown`，卸载时取消订阅。`F5` 仅刷新实时视图，`Ctrl+F` 在进程页、文件摘要页和物理页定位搜索框。Arc 0.1.17 的 `SearchField` 未暴露输入框引用，因此仅在搜索容器内查找 `InputElement`，用原生 `Focus`、`SelectAll` 处理。升级时验证焦点在表格和搜索框时均能刷新，重复搜索能直接替换旧条件，清空确认框内不会触发刷新。
+窗口快捷键使用 `Root.Input.PreviewKeyDown`，卸载时取消订阅。`F5` 仅刷新实时视图，`Ctrl+F` 在进程页、文件摘要页和物理页定位搜索框。物理页查找支持 `F3`／`Shift+F3` 及上一项／下一项按钮，按筛选与全局排序后的页序循环，首次查找后选中首项；跨 256 行分页时用 Arc `Pagination` 更新组，随后调用 `Table.ScrollToRow`。离线测试 `SearchCursor` 的跨组边界、首尾循环和空结果索引。可运行 `dotnet run --project tests/PhysicalPages -- --write-ui-sample <输出.awaram>` 生成 600 页、跨两个不连续物理范围的测试快照。实机使用 AwAUI Windows 单窗口句柄，将 `WM_MOUSEMOVE`、`WM_LBUTTONDOWN/UP` 和 `WM_CHAR` 定向发至目标窗口（不调用指针移动或全局鼠标输入 API），验证点击页签和搜索框、查询 600 个合成池标签匹配、F3 选择下一行、跨 256 行切到第二页及上一项按钮。保存点击前后的 `GetCursorPos` 读数，确认测试消息本身不改变系统指针。Arc 0.1.17 的 `SearchField` 未暴露输入框引用，因此仅在搜索容器内查找 `InputElement`，用原生 `Focus`、`SelectAll` 处理。升级时验证焦点在表格和搜索框时均能刷新，重复搜索能直接替换旧条件，清空确认框内不会触发刷新。
 
 表格使用 Arc `Table`，外层内容区不滚动。参考 [Arc Gallery 的 Table 示例](https://github.com/AwAUI/AwA.Arc/blob/main/samples/AwA.Arc.Gallery/Demos/Components/TableDemo.cs)，点击表头文字排序，拖动表头右边缘调整列宽，刷新当前页保留调整。表头列宽手柄与表体行列分隔线均使用 Arc 原生样式。Arc 0.1.17 的空手柄在此布局下实测高度为零，仅用 `--arc-control-sm` 补足最小命中高度。只有表头支持拖动调宽，表体行间线不处理拖动。窄窗口下拖动表格底部滚动条查看右侧列。
 

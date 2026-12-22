@@ -43,6 +43,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage[] All = [
         Overview, Processes, Priority, Pages, Ranges, Files, FileDetails
     ];
+    public static MemoryPage? Find(string? name) => All.FirstOrDefault(page => page.Name == name);
 }
 
 internal sealed partial class SnapshotTables(MemorySnapshot snapshot)

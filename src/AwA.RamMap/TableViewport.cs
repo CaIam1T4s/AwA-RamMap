@@ -4,7 +4,7 @@ using AwAUI.UI;
 namespace AwA.RamMap;
 
 // 协调 Arc Table 的初始列宽和滚动视口，拖动、排序和行重排仍由控件处理。
-internal sealed class TableViewport
+internal sealed class TableViewport(UserSettings settings)
 {
     private const int Border = 2;
     private IDisposable? scrollBinding;
@@ -18,26 +18,44 @@ internal sealed class TableViewport
     private TableColumn[]? source;
     private TableColumn[]? sized;
 
-    public TableColumn[] ColumnsFor(TableColumn[] columns) => source == columns ? sized! : columns;
+    public TableColumn[] ColumnsFor(TableColumn[] columns, string page)
+    {
+        sourcePage = page;
+        if (source == columns) return sized!;
+        return [.. columns.Select(column => settings.ColumnWidth(page, column.Key) is int width
+            ? column with { Width = $"{width}px" } : column)];
+    }
+
+    public void CaptureWidths(string page)
+    {
+        if (Container.Current is not { } container || FindHeader(container) is not { } header) return;
+        var columns = source;
+        if (columns is null || header.ElementChildren.Count != columns.Length) return;
+        for (int i = 0; i < columns.Length; i++) settings.SetColumnWidth(page, columns[i].Key, header.ElementChildren[i].BoundingRect.Width);
+    }
 
     // 按窗口宽度分配各列，末列吸收余量。避免拖动中间列时前面的 flex 列一起伸缩，
     // 导致分隔线偏离指针。Arc 会优先使用用户拖过的宽度，不会被这里的初始值覆盖。
-    private bool FitColumns(TableColumn[] columns, int width)
+    private string sourcePage = "";
+    private bool FitColumns(TableColumn[] columns, int width, string page)
     {
         if (source == columns && availableWidth == width) return false;
         source = columns;
+        sourcePage = page;
         availableWidth = width;
-        sized = (TableColumn[])columns.Clone();
+        sized = [.. columns.Select(column => settings.ColumnWidth(sourcePage, column.Key) is int saved
+            ? column with { Width = $"{saved}px" } : column)];
         int extra = Math.Max(0, width - (int)columns.Sum(c => c.MinWidth ?? 0));
         for (int i = 0; i < columns.Length - 1; i++)
         {
+            if (settings.ColumnWidth(sourcePage, columns[i].Key) is not null) continue;
             int initial = (int)(columns[i].MinWidth ?? 0) + extra / columns.Length;
             sized[i] = columns[i] with { Width = $"{initial}px" };
         }
         return true;
     }
 
-    public bool Measure(TableColumn[] columns)
+    public bool Measure(TableColumn[] columns, string page)
     {
         if (Container.Current is not { } container || FindHeader(container) is not { } header ||
             header.Parent is not { } strip || header.ElementChildren.Count != columns.Length)
@@ -49,7 +67,8 @@ internal sealed class TableViewport
         var body = strip.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-body");
         if (body is null) return false;
         int width = (int)bounds.Width - Border;
-        bool changed = FitColumns(columns, width);
+        sourcePage = page;
+        bool changed = FitColumns(columns, width, page);
         double required = 0;
         for (int i = 0; i < columns.Length; i++)
         {
