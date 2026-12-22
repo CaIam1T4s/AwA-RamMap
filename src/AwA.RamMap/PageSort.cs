@@ -1,7 +1,7 @@
 namespace AwA.RamMap;
 
 // 顺序与 MemoryPage.Pages 的列定义一致。物理范围按地址递增，地址和页框号直接使用原始索引。
-internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, File, Image, Offset, VirtualAddress, PoolTag, Path }
+internal enum PageField { Address, Frame, Use, State, Priority, Process, Pid, Session, File, Image, Private, Offset, VirtualAddress, PoolTag, Path }
 
 internal readonly record struct PageSort(PageField Field, bool Descending)
 {
@@ -73,8 +73,10 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.State => PhysicalPages.State(pages.Flags[i]),
             PageField.Priority => pages.Priority(i) ?? 8,
             PageField.Process or PageField.Pid => pages.ProcessIndex(i) ?? processes.Length,
+            PageField.Session => pages.ProcessIndex(i) is int owner && processes[owner].SessionId is int session ? session : 65536,
             PageField.File or PageField.Path => pages.FileGroup(i) ?? 0,
             PageField.Image => pages.IsImage(i) switch { false => 0, true => 1, null => 2 },
+            PageField.Private => pages.IsPrivate(i) switch { false => 0, true => 1, null => 2 },
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
         int capacity = field switch
@@ -83,6 +85,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.State => PhysicalPages.States.Length,
             PageField.Priority => 9,
             PageField.Process or PageField.Pid => processes.Length + 1,
+            PageField.Session => 65537,
             PageField.File or PageField.Path => ushort.MaxValue + 1,
             _ => 3
         };
@@ -99,6 +102,7 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
             PageField.Priority => k == 8 ? "—" : k.ToString(),
             PageField.Process => k == processes.Length ? "—" : processes[k].Name,
             PageField.Pid => k == processes.Length ? "—" : processes[k].Id.ToString(),
+            PageField.Session => k == 65536 ? "—" : k.ToString(),
             PageField.File => k == 0 ? "—" : k.ToString(),
             PageField.Path => k == 0 ? "—" : pages.FilePaths?[k - 1] ?? "—",
             _ => k switch { 0 => "否", 1 => "是", _ => "—" }

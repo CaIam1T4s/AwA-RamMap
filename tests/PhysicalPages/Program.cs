@@ -136,9 +136,11 @@ foreach (var source in new[] { new PageSelection(sortable), new PageSelection(so
         PageField.Priority => sortable.Priority(i)?.ToString() ?? "—",
         PageField.Process => sortable.ProcessIndex(i) is int p ? samples[p].Name : "—",
         PageField.Pid => sortable.ProcessIndex(i) is int pid ? samples[pid].Id.ToString() : "—",
+        PageField.Session => sortable.ProcessIndex(i) is int session && samples[session].SessionId is int id ? id.ToString() : "—",
         PageField.File => sortable.FileGroup(i)?.ToString() ?? "—",
         PageField.Path => sortable.FilePath(i) ?? "—",
         PageField.Offset or PageField.VirtualAddress or PageField.PoolTag => "—",
+        PageField.Private => sortable.IsPrivate(i) switch { true => "是", false => "否", _ => "—" },
         _ => sortable.IsImage(i) switch { true => "是", false => "否", _ => "—" }
     };
     var original = Enumerable.Range(0, source.BatchCount).SelectMany(b => source.ReadBatch(b, ranges));
@@ -181,6 +183,7 @@ foreach (bool desc in new[] { true, false })
 }
 PhysicalPages.Decode(map, 4, 0x10 | (42UL << 9), 0, processes, files);
 Check(map.ProcessIndex(0) == 0 && map.ProcessIndex(3) is null && map.ProcessIndex(4) is null, "进程归属错误。");
+Check(map.IsPrivate(0) == true && map.IsPrivate(1) == false && map.IsPrivate(4) is null, "Private 页面类型错误。");
 Check(map.Priority(0) is null && map.Priority(1) == 5 && map.Priority(2) == 0, "优先级错误。");
 Check(map.IsImage(1) == true && map.IsImage(2) == false && map.IsImage(0) is null, "映像标记错误。");
 Check(map.FileGroup(1) == 1 && map.FileGroup(2) == 1 && files.Count == 1, "文件对象分组错误。");

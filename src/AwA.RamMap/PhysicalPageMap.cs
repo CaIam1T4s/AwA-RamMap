@@ -48,6 +48,12 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
         ? Attributes[index] & 7 : null;
     public bool? IsImage(int index) => HasDetails && PhysicalPages.Use(Flags[index]) == 1
         ? (Attributes[index] & 8) != 0 : null;
+    public bool? IsPrivate(int index) => PhysicalPages.Use(Flags[index]) switch
+    {
+        0 => true,
+        1 => false,
+        _ => null
+    };
     public int? ProcessIndex(int index) => HasDetails && PhysicalPages.Use(Flags[index]) == 0 && Owners[index] != 0
         ? Owners[index] - 1 : null;
     public int? FileGroup(int index) => HasDetails && PhysicalPages.Use(Flags[index]) == 1 && Owners[index] != 0
