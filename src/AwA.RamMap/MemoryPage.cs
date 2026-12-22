@@ -6,6 +6,7 @@ namespace AwA.RamMap;
 // 只生成表格数据，不在采集线程创建 UI 节点。
 internal sealed class MemoryPage(string name, params (string Header, int MinWidth)[] fields)
 {
+    private TableColumn[]? gibColumns;
     public string Name { get; } = name;
     public bool Enabled => fields.Length > 0;
 
@@ -13,6 +14,9 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public TableColumn[] Columns { get; } = fields.Select((field, index) =>
         new TableColumn(field.Header, field.Header, AlignRight: index > 0 && field.Header != "完整路径", Sortable: true,
             MinWidth: field.MinWidth, Resizable: true, Comparer: PageSort.Compare)).ToArray();
+
+    public TableColumn[] ColumnsFor(MemoryUnit unit) => unit == MemoryUnit.MiB
+        ? Columns : gibColumns ??= [.. Columns.Select(column => column with { Header = column.Header.Replace("MiB", "GiB", StringComparison.Ordinal) })];
 
     public TableRow Row(string id, params string[] values) =>
         new(id, fields.Zip(values).ToDictionary(pair => pair.First.Header, pair => pair.Second));
@@ -46,9 +50,19 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static MemoryPage? Find(string? name) => All.FirstOrDefault(page => page.Name == name);
 }
 
-internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
+internal sealed partial class SnapshotTables
 {
-    public MemorySnapshot Snapshot { get; } = snapshot;
+    public SnapshotTables(MemorySnapshot snapshot, MemoryUnit unit = MemoryUnit.MiB)
+    {
+        Snapshot = snapshot;
+        Unit = unit;
+    }
+
+    public MemorySnapshot Snapshot { get; }
+    public MemoryUnit Unit { get; }
+    public string UnitLabel => MemoryUnits.Label(Unit);
+    public string Size(long bytes) => MemoryUnits.Bytes(bytes, Unit);
+    public string PageSize(int? pages) => MemoryUnits.Pages(pages, Unit);
     public long? StandbyTotal { get; private set; }
     public decimal? RepurposedTotal { get; private set; }
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
@@ -56,11 +70,11 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
     private Dictionary<string, FilePageTotals> filePages = new(StringComparer.OrdinalIgnoreCase);
     public FilePageTotals? FilePagesFor(string? path) => path is null ? null : filePages.GetValueOrDefault(path);
 
-    public static SnapshotTables FromSnapshot(MemorySnapshot snapshot, bool includeFileRows = true)
+    public static SnapshotTables FromSnapshot(MemorySnapshot snapshot, bool includeFileRows = true, MemoryUnit unit = MemoryUnit.MiB)
     {
-        var tables = new SnapshotTables(snapshot);
+        var tables = new SnapshotTables(snapshot, unit);
         var m = snapshot.Memory;
-        string size(long pages) => MiB(pages * m.PageSize);
+        string size(long pages) => tables.Size(pages * m.PageSize);
         TableRow metric(string name, long pages) => MemoryPage.Overview.Row(name, name, size(pages), pages.ToString("N0"));
 
         var overview = new List<TableRow>
@@ -99,18 +113,18 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
                     total == 0 ? "—" : (100d * pages / total).ToString("0.00"), pages.ToString("N0"),
                     snapshot.Lists?.Repurposed[index].ToString("N0") ?? "—"))];
         }
-        string processSize(long bytes) => snapshot.ImportedFromRamMap ? "—" : MiB(bytes);
+        string processSize(long bytes) => snapshot.ImportedFromRamMap ? "—" : tables.Size(bytes);
         tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
         {
             var states = counts?.PrivateByProcess[index];
             return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.Id.ToString(), p.SessionId?.ToString() ?? "—",
-                processSize(p.WorkingSet), processSize(p.PrivateBytes), processSize(p.PeakWorkingSet), PageMiB(states?.Sum()),
-                PageMiB(states?[6]), PageMiB(states?[2]), PageMiB(states?[3]), PageMiB(states?[4]),
-                PageMiB(states?[7]), PageMiB(states?[5]));
+                processSize(p.WorkingSet), processSize(p.PrivateBytes), processSize(p.PeakWorkingSet), tables.PageSize(states?.Sum()),
+                tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(states?[3]), tables.PageSize(states?[4]),
+                tables.PageSize(states?[7]), tables.PageSize(states?[5]));
         })];
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
             MemoryPage.Ranges.Row(range.Start.ToString(), $"0x{range.Start:X16}", $"0x{range.Start + (range.Length - 1):X16}",
-                (range.Length / 1048576d).ToString("N3"), (range.Length / (ulong)m.PageSize).ToString("N0")))];
+                tables.Size(checked((long)range.Length)), (range.Length / (ulong)m.PageSize).ToString("N0")))];
         if (includeFileRows)
         {
             tables.filePages = FilePageTotals.Build(snapshot.PageMap);
@@ -121,9 +135,9 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
             {
                 var physical = tables.FilePagesFor(path);
                 var file = residents.GetValueOrDefault(path);
-                return MemoryPage.Files.Row(path, Path.GetFileName(path), PageMiB(physical?.Total),
-                    PageMiB(physical?.States[6]), PageMiB(physical?.States[2]), PageMiB(physical?.States[3]),
-                    PageMiB(physical?.States[4]), file is null ? "—" : size(file.Processes.Sum(p => (long)p.Pages)),
+                return MemoryPage.Files.Row(path, Path.GetFileName(path), tables.PageSize(physical?.Total),
+                    tables.PageSize(physical?.States[6]), tables.PageSize(physical?.States[2]), tables.PageSize(physical?.States[3]),
+                    tables.PageSize(physical?.States[4]), file is null ? "—" : size(file.Processes.Sum(p => (long)p.Pages)),
                     file?.Processes.Length.ToString("N0") ?? "—", path);
             })];
         }
@@ -140,7 +154,7 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
     public TreeTableRow[] TreeFor(string? path, string? branch = null, PageSelection? selection = null, int batch = 0)
     {
         if (FilePagesFor(path) is not { } file) return [];
-        static TreeTableRow row(string id, string name, int pages, TreeTableRow[]? children = null) =>
+        TreeTableRow row(string id, string name, int pages, TreeTableRow[]? children = null) =>
             new(id, new Dictionary<string, string>
             {
                 ["name"] = name, ["pages"] = pages.ToString("N0"), ["size"] = PageMiB(pages)
@@ -176,7 +190,7 @@ internal sealed partial class SnapshotTables(MemorySnapshot snapshot)
         if (file is null) return [];
         var names = Snapshot.Processes.ToDictionary(p => p.Id, p => p.Name);
         return [.. file.Processes.Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),
-            names[p.ProcessId], p.ProcessId.ToString(), MiB(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0")))];
+            names[p.ProcessId], p.ProcessId.ToString(), Size(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0")))];
     }
 
     public TableRow[] FilterProcesses(string query)

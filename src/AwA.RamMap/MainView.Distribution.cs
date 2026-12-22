@@ -65,10 +65,10 @@ internal sealed partial class MainView
         };
     }
 
-    private static Div DistributionPart(string name, string color, int count, int total)
+    private Div DistributionPart(string name, string color, int count, int total)
     {
         double ratio = (double)count / total;
-        string details = $"{name} · {ratio:P2} · {count:N0} 页 · {count / 256d:#,##0.00####} MiB";
+        string details = $"{name} · {ratio:P2} · {count:N0} 页 · {MemoryUnits.Pages(count, tables?.Unit ?? MemoryUnit.MiB)} {tables?.UnitLabel ?? "MiB"}";
         return new Div
         {
             Key = name, AriaLabel = details,

@@ -17,6 +17,7 @@ internal sealed class UserSettings
     public int WindowHeight { get; private set; } = 796;
     public Size WindowSize => new(WindowWidth, WindowHeight);
     public Point? WindowPosition { get; private set; }
+    public MemoryUnit Unit { get; set; } = MemoryUnit.MiB;
     public string? PageName { get; set; }
     public PageSort? PhysicalSort { get; set; }
     private readonly Dictionary<string, int> columnWidths = new(StringComparer.Ordinal);
@@ -34,6 +35,7 @@ internal sealed class UserSettings
             if (Registry.GetValue(RegistryPath, "WindowX", null) is int x &&
                 Registry.GetValue(RegistryPath, "WindowY", null) is int y && x is >= -32768 and <= 32767 && y is >= -32768 and <= 32767)
                 result.WindowPosition = new Point(x, y);
+            result.Unit = Registry.GetValue(RegistryPath, "MemoryUnit", 0) is int unit && unit == 1 ? MemoryUnit.GiB : MemoryUnit.MiB;
             result.PageName = Registry.GetValue(RegistryPath, "PageName", null) as string;
             if (Registry.GetValue(RegistryPath, "PhysicalSort", null) is string sort)
             {
@@ -155,6 +157,7 @@ internal sealed class UserSettings
                 Registry.SetValue(RegistryPath, "WindowY", Math.Clamp((int)Math.Round(WindowPosition.Value.Y), -32768, 32767));
             }
             Registry.SetValue(RegistryPath, "PageName", pageName);
+            Registry.SetValue(RegistryPath, "MemoryUnit", Unit == MemoryUnit.GiB ? 1 : 0);
             Registry.SetValue(RegistryPath, "PhysicalSort", PhysicalSort is { } sort ? $"{sort.Field}:{sort.Descending}" : "");
             Registry.SetValue(RegistryPath, ColumnsValue, columnWidths.Select(pair => $"{pair.Key}={pair.Value}").ToArray());
             Registry.SetValue(RegistryPath, SortsValue, tableSorts.Select(pair => $"{pair.Key}\u001f{pair.Value.Key}={pair.Value.Descending}").ToArray());

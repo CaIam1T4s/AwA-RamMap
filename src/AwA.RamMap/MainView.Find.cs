@@ -1,0 +1,139 @@
+using AwA.Arc;
+using AwAUI.UI;
+using Button = AwA.Arc.Button;
+
+namespace AwA.RamMap;
+
+internal sealed partial class MainView
+{
+    private string CurrentFindQuery()
+    {
+        if (current == MemoryPage.Processes) return processQuery;
+        if (current == MemoryPage.Files) return fileQuery;
+        if (current == MemoryPage.Pages) return pageQuery;
+        return tableFindQuery;
+    }
+
+    private TableRow[] CurrentFindRows()
+    {
+        if (current == MemoryPage.Processes) return filteredProcesses ?? [];
+        if (current == MemoryPage.Files) return filteredFiles;
+        if (current == MemoryPage.FileDetails) return showFileProcesses || fileTree.Length == 0 ? fileDetails : [];
+        return tables?.Rows(GridPage) ?? [];
+    }
+
+    private void SetTableFindQuery(string query)
+    {
+        if (tableFindQuery == query) return;
+        tableFindQuery = query;
+        tableFindOrdinal = -1;
+        tableFindSelected = null;
+        tableFindHits = TableSearch.Find(CurrentFindRows(), query, settings.TableSort(current.Name));
+        Invalidate();
+    }
+
+    private TableSearchHit[] FindTableRows(TableRow[] rows) =>
+        TableSearch.Find(rows, CurrentFindQuery(), settings.TableSort(current.Name));
+
+    private void NavigateTableFind(int direction)
+    {
+        if (busy || current == MemoryPage.Pages || currentTable is null) return;
+        var hits = FindTableRows(CurrentFindRows());
+        tableFindHits = hits;
+        if (hits.Length == 0) return;
+        tableFindOrdinal = SearchCursor.Move(tableFindOrdinal, hits.Length, direction);
+        var hit = hits[tableFindOrdinal];
+        var origin = current;
+        string query = CurrentFindQuery();
+        tableFindSelected = hit.SourceIndex;
+        currentTable.SelectedIndex = hit.SourceIndex;
+        Invalidate();
+        if (Root is { Clock: { } clock })
+            clock.Schedule(TimeSpan.FromMilliseconds(80), () =>
+            {
+                if (!IsMounted || current != origin || CurrentFindQuery() != query ||
+                    tableFindSelected != hit.SourceIndex || currentTable is null) return;
+                currentTable.ScrollToRow(hit.DisplayIndex);
+                Invalidate();
+            });
+    }
+
+    private Node TableFindContent(Node table) => new Div
+    {
+        Style = "display:flex;flex-direction:column;flex:1;min-height:0;",
+        Children = [TableFindToolbar(current != MemoryPage.Processes && current != MemoryPage.Ranges && current != MemoryPage.Priority), table]
+    };
+
+    private Node TableFindToolbar(bool includeInput)
+    {
+        var hits = FindTableRows(CurrentFindRows());
+        tableFindHits = hits;
+        string query = CurrentFindQuery();
+        var children = new List<Node>();
+        if (includeInput)
+        {
+            children.Add(new Div
+            {
+                Ref = searchHost,
+                Style = "flex:1;min-width:0;",
+                Children = [new SearchField
+                {
+                    Size = ControlSize.Small, Value = tableFindQuery, Placeholder = "查找当前表格",
+                    ValueChanged = SetTableFindQuery,
+                    OnSubmit = _ => NavigateTableFind(1)
+                }]
+            });
+        }
+        if (query.Length > 0)
+        {
+            children.Add(new Badge { Children = [$"{hits.Length} 项"] });
+            if (hits.Length > 0)
+            {
+                children.Add(new Button
+                {
+                    Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
+                    Children = ["上一个"], OnClick = e => NavigateTableFind(-1)
+                });
+                children.Add(new Button
+                {
+                    Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
+                    Children = ["下一个"], OnClick = e => NavigateTableFind(1)
+                });
+            }
+        }
+        if (children.Count == 0) return new Div();
+        return new Div
+        {
+            Style = "display:flex;align-items:center;gap:6px;flex-shrink:0;padding:0 6px 6px;",
+            Children = [.. children]
+        };
+    }
+
+    private TableRow[] UsageRows()
+    {
+        if (tables?.UsageCounts is not { } counts) return tables?.Rows(MemoryPage.Usage) ?? [];
+        return [.. tables.Rows(MemoryPage.Usage).Select(row =>
+        {
+            int use = row.Id == "总计" ? -1 : Array.IndexOf(PhysicalPages.Uses, row.Id);
+            if (use < 0 && row.Id != "总计") return row;
+            var cells = new Dictionary<string, Node>();
+            foreach (var column in MemoryPage.Usage.Columns.Skip(1))
+            {
+                int state = column.Key == "合计" ? -1 : Array.IndexOf(PhysicalPages.States, column.Key);
+                if (state < -1) continue;
+                int rowIndex = use < 0 ? counts.GetLength(0) - 1 : use;
+                int pages = state < 0 ? Enumerable.Range(0, counts.GetLength(1)).Sum(i => counts[rowIndex, i]) : counts[rowIndex, state];
+                if (pages == 0) continue;
+                int filterUse = use;
+                int filterState = state;
+                string value = row.Cells.GetValueOrDefault(column.Key, "");
+                cells[column.Key] = new Button
+                {
+                    Size = ControlSize.Small, Variant = ButtonVariant.Ghost, Class = "w-full justify-end px-1",
+                    Children = [value], OnClick = e => { _ = FilterPagesAsync(filterUse, filterState); }
+                };
+            }
+            return row with { CellNodes = cells };
+        })];
+    }
+}

@@ -39,7 +39,7 @@ internal sealed partial class MainView
         {
             Key = selectedFile,
             Columns = [new("name", "对象 / 状态 / 物理地址", Width: "42%"), new("pages", "页数 / 文件偏移 (B)", true, Width: "33%"),
-                new("size", "大小 (MiB) / 类型", true, Width: "25%")],
+                new("size", $"大小 ({tables?.UnitLabel ?? "MiB"}) / 类型", true, Width: "25%")],
             Rows = fileTree,
             ExpandedIds = expandedFiles,
             ExpandedIdsChanged = ids => _ = ExpandFilesAsync(ids),
@@ -103,6 +103,10 @@ internal sealed partial class MainView
     {
         viewport.CaptureWidths(GridPage.Name);
         current = page;
+        tableFindOrdinal = -1;
+        tableFindSelected = null;
+        tableFindHits = [];
+        tableFindQuery = string.Empty;
         settings.Save(window, current.Name);
         if (current.IsFilePage && snapshotName is null && tables?.Snapshot.WorkingSets is null && !busy)
             Refresh();
@@ -113,6 +117,8 @@ internal sealed partial class MainView
     private void SetFileQuery(string query)
     {
         if (fileQuery == query) return;
+        tableFindOrdinal = -1;
+        tableFindSelected = null;
         fileQuery = query;
         UpdateFileRows();
         Invalidate();
@@ -121,6 +127,7 @@ internal sealed partial class MainView
     private void UpdateFileRows()
     {
         filteredFiles = tables?.FileRows(fileQuery) ?? [];
+        tableFindHits = TableSearch.Find(filteredFiles, fileQuery, settings.TableSort(current.Name));
         if (!filteredFiles.Any(row => row.Id == selectedFile))
         {
             if (selectedFile is not null && current == MemoryPage.FileDetails) current = MemoryPage.Files;
@@ -148,7 +155,7 @@ internal sealed partial class MainView
         try
         {
             var indexed = source.FilePagesFor(path) is null
-                ? await Task.Run(() => SnapshotTables.FromSnapshot(source.Snapshot)) : source;
+                ? await Task.Run(() => SnapshotTables.FromSnapshot(source.Snapshot, unit: settings.Unit)) : source;
             dispatcher.Post(() =>
             {
                 if (!IsMounted) return;
@@ -227,6 +234,7 @@ internal sealed partial class MainView
                         }
                     ]
                 },
+                ShowingFileTree ? new Div() : TableFindToolbar(!summary && (showFileProcesses || fileTree.Length == 0)),
                 ShowingFileTree ? FileTree() : table,
                 ShowingFileTree && branchPages is { BatchCount: > 1 } branch ? new Div
                 {

@@ -48,6 +48,10 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+Check(MemoryUnits.Label(MemoryUnit.MiB) == "MiB" && MemoryUnits.Label(MemoryUnit.GiB) == "GiB" &&
+    MemoryUnits.Bytes(1L << 30, MemoryUnit.GiB) == "1.00" && MemoryUnits.Bytes(1L << 30, MemoryUnit.MiB) == "1,024.00" &&
+    MemoryUnits.Pages(262144, MemoryUnit.GiB) == "1.00" && MemoryUnits.Pages(null, MemoryUnit.GiB) == "—",
+    "MiB/GiB 单位转换错误。");
 Check(Enumerable.Range(0, 605).Aggregate(-1, (current, _) => SearchCursor.Move(current, 605, 1)) == 604 &&
     SearchCursor.Move(255, 605, 1) == 256 && SearchCursor.Move(256, 605, -1) == 255 &&
     SearchCursor.Move(604, 605, 1) == 0 && SearchCursor.Move(0, 605, -1) == 604 && SearchCursor.Move(0, 0, 1) == -1,

@@ -27,7 +27,8 @@ internal sealed partial class MainView
     private Dialog ColumnDialog()
     {
         var page = ConfigurablePages.FirstOrDefault(candidate => candidate.Name == columnsPageName) ?? GridPage;
-        int visible = settings.VisibleColumnCount(page.Name, page.Columns);
+        var columns = page.ColumnsFor(settings.Unit);
+        int visible = settings.VisibleColumnCount(page.Name, columns);
         return new Dialog
         {
             Open = showColumns,
@@ -46,7 +47,7 @@ internal sealed partial class MainView
                     {
                         Class = "mt-3",
                         Style = "display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding:2px;",
-                        Children = [.. page.Columns.Select(column =>
+                        Children = [.. columns.Select(column =>
                         {
                             bool isVisible = settings.IsColumnVisible(page.Name, column.Key);
                             return new Checkbox

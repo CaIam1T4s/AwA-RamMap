@@ -24,6 +24,10 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private Table? currentTable;
     private int selectedPageOrdinal = -1;
     private int findOrdinal = -1;
+    private string tableFindQuery = string.Empty;
+    private int tableFindOrdinal = -1;
+    private int? tableFindSelected;
+    private TableSearchHit[] tableFindHits = [];
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
 
@@ -69,7 +73,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         else
         {
             viewport.CaptureWidths(GridPage.Name);
-            if (viewport.Measure(settings.VisibleColumns(GridPage.Name, GridPage.Columns), GridPage.Name)) InvalidateFromLayout();
+            if (viewport.Measure(settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit)), GridPage.Name)) InvalidateFromLayout();
         }
     }
 
@@ -80,10 +84,16 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
             NavigateFind(-1);
+        else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current != MemoryPage.Pages && CurrentFindQuery().Length > 0)
+            NavigateTableFind(1);
+        else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current != MemoryPage.Pages && CurrentFindQuery().Length > 0)
+            NavigateTableFind(-1);
         else if (e.PhysicalKey == PhysicalKey.F5 && e.Modifiers == KeyModifiers.None && !busy && snapshotName is null)
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
-            (current == MemoryPage.Processes || current == MemoryPage.Files || current == MemoryPage.Pages) &&
+            (current == MemoryPage.Processes || current == MemoryPage.Files || current == MemoryPage.Pages ||
+             current == MemoryPage.Overview || current == MemoryPage.Priority || current == MemoryPage.Ranges ||
+             current == MemoryPage.FileDetails && (showFileProcesses || fileTree.Length == 0)) &&
             searchHost.Current is { } host &&
             FindInput(host) is { } input && input.Focus())
             input.SelectAll();
@@ -136,7 +146,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     success = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles), includeFiles));
+                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles), includeFiles, settings.Unit));
                 if (next.Snapshot.PageError is { } error)
                     failure = $"物理页采集失败，已更新常规数据：{error}";
             }
@@ -166,7 +176,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     var path = openPath ?? (await storage!.OpenFileAsync(options))?.Path;
                     if (path is not null)
                     {
-                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path)));
+                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path), unit: settings.Unit));
                         source = Path.GetFileName(path);
                     }
                 }
@@ -189,6 +199,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 showUsage = next.Snapshot.PageMap is not null && (previous?.PageMap is null || showUsage);
                 pageQuery = string.Empty;
                 findOrdinal = -1;
+                tableFindOrdinal = -1;
+                tableFindSelected = null;
+                tableFindHits = [];
                 selectedPageOrdinal = -1;
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
                 if (selection is { } initial && settings.PhysicalSort is { } sort)
@@ -283,7 +296,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     CleanupMenu(),
                     Menu("设置",
                         new ArcMenuItem("columns", "显示列…", OnClick: EditColumns),
-                        new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors)),
+                        new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors),
+                        new ArcMenuItem("unit", $"切换到 {MemoryUnits.Label(settings.Unit == MemoryUnit.MiB ? MemoryUnit.GiB : MemoryUnit.MiB)}", IsEnabled: !busy, OnClick: () => { _ = ToggleUnitAsync(); })),
                     Menu("帮助",
                         new ArcMenuItem("search", "物理页查找说明", OnClick: () => { showSearchHelp = true; Invalidate(); }),
                         new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () => { showAbout = true; Invalidate(); })),
@@ -293,6 +307,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         filteredProcesses?.Length ?? 0, tables?.Snapshot.Processes.Length ?? 0)
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",
                             filteredFiles.Length, tables?.Rows(MemoryPage.Files).Length ?? 0)
+                        : (current == MemoryPage.Priority || current == MemoryPage.Ranges) ? SearchFilter(tableFindQuery,
+                            SetTableFindQuery, "查找当前表格", tableFindHits.Length, tables?.Rows(current).Length ?? 0)
                         : current == MemoryPage.FileDetails && fileTree.Length > 0 && fileDetails.Length > 0
                             ? FileViewToggle() : new Div()
                 ]
@@ -369,8 +385,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private void SetProcessQuery(string query)
     {
         if (processQuery == query) return;
+        tableFindOrdinal = -1;
+        tableFindSelected = null;
         processQuery = query;
         filteredProcesses = tables?.FilterProcesses(query);
+        tableFindHits = TableSearch.Find(filteredProcesses ?? [], query, settings.TableSort(current.Name));
         Invalidate();
     }
 
@@ -399,15 +418,19 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
-        var visibleColumns = settings.VisibleColumns(GridPage.Name, GridPage.Columns);
+        TableColumn[] pageColumns = GridPage.ColumnsFor(settings.Unit);
+        var visibleColumns = settings.VisibleColumns(GridPage.Name, pageColumns);
+        TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
+            : current == MemoryPage.Files ? filteredFiles
+            : current == MemoryPage.FileDetails ? fileDetails
+            : current == MemoryPage.Pages ? pageRows
+            : current == MemoryPage.Overview && showUsage ? UsageRows() : tables.Rows(GridPage);
         var grid = new Table
         {
             Key = GridPage.Name,
-            Columns = viewport.ColumnsFor(GridPage.Columns, GridPage.Name),
-            Rows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
-                : current == MemoryPage.Files ? filteredFiles
-                : current == MemoryPage.FileDetails ? fileDetails
-                : current == MemoryPage.Pages ? pageRows : tables.Rows(GridPage),
+            Columns = viewport.ColumnsFor(pageColumns, GridPage.Name),
+            Rows = gridRows,
+            SelectedIndex = current == MemoryPage.Pages ? null : tableFindSelected,
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
@@ -434,7 +457,10 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             {
                 settings.SetTableSort(current.Name, direction == TableSortDirection.None ? null : key,
                     direction == TableSortDirection.None ? null : direction == TableSortDirection.Descending);
+                tableFindOrdinal = -1;
+                tableFindSelected = null;
                 settings.Save(window, current.Name);
+                Invalidate();
             };
         }
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
@@ -458,7 +484,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);
-        if (current != MemoryPage.Overview) return table;
+        if (current != MemoryPage.Overview) return TableFindContent(table);
 
         var m = snapshot.Memory;
         long used = m.PhysicalTotal - m.PhysicalAvailable;
@@ -471,11 +497,12 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 {
                     Style = "display:flex;justify-content:space-between;flex-shrink:0;",
                     Children = [
-                        new Div { Children = [$"已用 {SnapshotTables.MiB(used * m.PageSize)} MiB  ({ratio:P1})"] },
-                        new Div { Children = [$"可用 {SnapshotTables.MiB(m.PhysicalAvailable * m.PageSize)} MiB"] }
+                        new Div { Children = [$"已用 {tables.Size(used * m.PageSize)} {tables.UnitLabel}  ({ratio:P1})"] },
+                        new Div { Children = [$"可用 {tables.Size(m.PhysicalAvailable * m.PageSize)} {tables.UnitLabel}"] }
                     ]
                 },
                 showUsage && tables.UsageCounts is { } usage ? UsageDistribution(usage) : Distribution(snapshot.Lists, ratio),
+                TableFindToolbar(true),
                 table
             ]
         };

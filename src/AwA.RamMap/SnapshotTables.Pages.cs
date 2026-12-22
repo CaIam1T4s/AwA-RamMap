@@ -5,7 +5,7 @@ namespace AwA.RamMap;
 internal sealed partial class SnapshotTables
 {
     // x64 4 KiB 页使用六位小数以内的紧凑表示，单页不会显示为零。
-    private static string PageMiB(int? count) => count is int n ? (n / 256d).ToString("#,##0.00####") : "—";
+    private string PageMiB(int? count) => PageSize(count);
 
     public int[,]? UsageCounts { get; private set; }
     internal static readonly int[] StateOrder = [6, 2, 3, 4, 7, 0, 1, 5];

@@ -113,7 +113,7 @@ internal sealed partial class MainView
                 {
                     Style = "flex:1;min-width:0;",
                     Children = [
-                        new Div { Children = [$"备用合计 {total:N0} 页 · {SnapshotTables.MiB(total * tables.Snapshot.Memory.PageSize)} MiB"] },
+                        new Div { Children = [$"备用合计 {total:N0} 页 · {tables.Size(total * tables.Snapshot.Memory.PageSize)} {tables.UnitLabel}"] },
                         new Div { Class = "text-secondary", Children = [$"累计重新分配 {tables.RepurposedTotal?.ToString("N0") ?? "—"} 页"] }
                     ]
                 }, new Button
@@ -121,7 +121,7 @@ internal sealed partial class MainView
                     Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = !canOpen || busy,
                     Children = ["全部备用页"], OnClick = e => _ = FilterPagesAsync(-1, 2)
                 }]
-            }, table]
+            }, TableFindToolbar(false), table]
         };
     }
 
