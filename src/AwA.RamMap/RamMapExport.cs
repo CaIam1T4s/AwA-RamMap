@@ -1,0 +1,171 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace AwA.RamMap;
+
+// RAMMap 1.62 amd64 XML 1.0。只输出快照内可重建的逐页信息，不生成内核指针或未保存的 PFN 关联。
+internal static class RamMapExport
+{
+    private const ulong KeyMask = (1UL << 48) - 1;
+    private const int RecordsPerBlock = 8192;
+
+    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true)
+    {
+        if (!Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请使用 .rmp 扩展名。");
+        if (snapshot.PageMap is not { } pages) throw new InvalidDataException("快照不含物理页数据，无法导出 RMP。");
+        pages.Validate(snapshot);
+        var processKeys = snapshot.Processes.Select((process, index) => (Index: index, Key: ProcessKey(process.Id)))
+            .ToDictionary(item => item.Index, item => item.Key);
+        var fileKeys = new Dictionary<int, ulong>();
+        if (pages.FilePaths is { } paths)
+            for (int i = 0; i < paths.Length; i++) fileKeys[i + 1] = FileKey(i + 1);
+
+        var states = new long[8];
+        var uses = new long[16];
+        var cross = new long[128];
+        for (int i = 0; i < pages.Count; i++)
+        {
+            int state = PhysicalPages.State(pages.Flags[i]);
+            int use = pages.Flags[i] & 15;
+            states[state]++;
+            uses[use]++;
+            cross[use * 8 + state]++;
+        }
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false, CloseOutput = false }))
+            {
+                writer.WriteStartElement("root");
+                writer.WriteAttributeString("Application", "RamMap");
+                writer.WriteAttributeString("Version", "1.0");
+                writer.WriteAttributeString("Architecture", "amd64");
+                writer.WriteElementString("PhysRanges", Hex(Ranges(snapshot.Ranges)));
+                WriteProcesses(writer, snapshot.Processes, processKeys);
+                WriteFiles(writer, pages.FilePaths, fileKeys);
+                // PoolInfo is intentionally empty: page tags were saved, but their original virtual allocation bases were not.
+                writer.WriteElementString("PoolInfo", Hex(new byte[8]));
+                writer.WriteElementString("ListCounts", Hex(states));
+                writer.WriteElementString("UseCounts", Hex(uses));
+                writer.WriteElementString("PageUseCounts", Hex(cross));
+                writer.WriteStartElement("PfnDatabase");
+                WriteDatabase(writer, snapshot, pages, processKeys, fileKeys);
+                writer.WriteEndElement();
+                writer.WriteEndElement();
+                writer.Flush();
+            }
+            File.Move(temporary, path, overwrite);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    private static void WriteProcesses(XmlWriter writer, ProcessMemory[] processes, Dictionary<int, ulong> keys)
+    {
+        writer.WriteStartElement("ProcessList");
+        for (int i = 0; i < processes.Length; i++)
+        {
+            var process = processes[i];
+            writer.WriteStartElement("Process");
+            writer.WriteAttributeString("Key", Signed(keys[i]).ToString(CultureInfo.InvariantCulture));
+            writer.WriteAttributeString("Name", process.Name);
+            writer.WriteAttributeString("ProcessId", process.Id.ToString(CultureInfo.InvariantCulture));
+            writer.WriteAttributeString("SessionId", process.SessionId?.ToString(CultureInfo.InvariantCulture) ?? uint.MaxValue.ToString(CultureInfo.InvariantCulture));
+            writer.WriteElementString("PFNs", string.Empty);
+            writer.WriteEndElement();
+        }
+        writer.WriteEndElement();
+    }
+
+    private static void WriteFiles(XmlWriter writer, string?[]? paths, Dictionary<int, ulong> keys)
+    {
+        writer.WriteStartElement("FileList");
+        if (paths is not null)
+            for (int i = 0; i < paths.Length; i++)
+                if (paths[i] is { } path)
+                {
+                    writer.WriteStartElement("File");
+                    writer.WriteAttributeString("Key", Signed(keys[i + 1]).ToString(CultureInfo.InvariantCulture));
+                    writer.WriteAttributeString("Path", path);
+                    writer.WriteEndElement();
+                }
+        writer.WriteEndElement();
+    }
+
+    private static void WriteDatabase(XmlWriter writer, MemorySnapshot snapshot, PhysicalPageMap pages,
+        Dictionary<int, ulong> processKeys, Dictionary<int, ulong> fileKeys)
+    {
+        var header = new ulong[24];
+        header[0] = 0x100000001UL;
+        header[1] = (ulong)pages.Count;
+        if (snapshot.Lists is { } lists)
+            for (int i = 0; i < 8; i++) header[15 + i] = checked((ulong)lists.Repurposed[i]);
+        writer.WriteString(Hex(header));
+        var block = new ulong[RecordsPerBlock * 3];
+        int count = 0, index = 0;
+        foreach (var range in snapshot.Ranges)
+        {
+            ulong end = range.Start / 4096 + range.Length / 4096;
+            for (ulong frame = range.Start / 4096; frame < end; frame++, index++)
+            {
+                byte flags = pages.Flags[index];
+                int use = flags & 15;
+                ulong encoded = flags;
+                if (PhysicalPages.State(flags) == 2 && pages.Priority(index) is int priority) encoded |= (ulong)priority << 57;
+                ulong reference = 0;
+                if (use == 0)
+                {
+                    if (pages.ProcessIndex(index) is int owner && processKeys.TryGetValue(owner, out ulong processKey))
+                        encoded |= (processKey & KeyMask) << 9;
+                    reference = pages.VirtualAddress(index) ?? 0;
+                }
+                else if (use == 1)
+                {
+                    if (pages.FileOffset(index) is ulong offset) encoded |= ((offset >> 12) & KeyMask) << 9;
+                    if (pages.FileGroup(index) is int group && pages.FilePath(index) is not null && fileKeys.TryGetValue(group, out ulong fileKey))
+                        reference = fileKey | (pages.IsImage(index) == true ? 1UL : 0UL);
+                }
+                int slot = count++ * 3;
+                block[slot] = encoded;
+                block[slot + 1] = frame;
+                block[slot + 2] = reference;
+                if (count == RecordsPerBlock)
+                {
+                    writer.WriteString(Hex(block));
+                    Array.Clear(block);
+                    count = 0;
+                }
+            }
+        }
+        if (count != 0) writer.WriteString(Hex(block.AsSpan(0, count * 3).ToArray()));
+    }
+
+    private static byte[] Ranges(PhysicalRange[] ranges)
+    {
+        var words = new ulong[2 + ranges.Length * 2];
+        words[0] = 2;
+        words[1] = (ulong)ranges.Length;
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            words[2 + i * 2] = ranges[i].Start / 4096;
+            words[3 + i * 2] = ranges[i].Length / 4096;
+        }
+        return ToBytes(words);
+    }
+
+    private static ulong ProcessKey(int pid) => 0x100000000UL + (uint)pid;
+    private static ulong FileKey(int group) => 0x200000000UL + (uint)group;
+    private static long Signed(ulong value) => unchecked((long)value);
+    private static string Hex(ulong[] words) => Convert.ToHexString(ToBytes(words));
+    private static string Hex(long[] values) => Hex(values.Select(value => (ulong)value).ToArray());
+    private static string Hex(byte[] bytes) => Convert.ToHexString(bytes);
+    private static byte[] ToBytes(ulong[] words)
+    {
+        var bytes = new byte[words.Length * sizeof(ulong)];
+        Buffer.BlockCopy(words, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+}

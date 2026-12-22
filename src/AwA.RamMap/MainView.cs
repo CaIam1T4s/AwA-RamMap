@@ -12,12 +12,13 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private TableViewport viewport = null!;
     private MemoryPage current = MemoryPage.Overview;
     private SnapshotTables? tables;
-    private enum Operation { Refresh, Open, Save }
+    private enum Operation { Refresh, Open, Save, ExportRmp }
     private bool busy;
     private readonly ToastStore notifications = new();
     private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
     private bool showSearchHelp;
+    private bool showUsageHelp;
     private bool showColumns;
     private string columnsPageName = MemoryPage.Overview.Name;
     private Table? pageTable;
@@ -79,7 +80,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showColumns || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showColumns || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
@@ -123,7 +124,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         busy = true;
         string label = cleanup is null ? action switch
         {
-            Operation.Open => "打开快照", Operation.Save => "保存快照",
+            Operation.Open => "打开快照", Operation.Save => "保存快照", Operation.ExportRmp => "导出 RMP",
             _ => "刷新"
         } : $"清空{cleanup.Name}";
         var progress = notifications.Show(new ToastOptions
@@ -160,14 +161,20 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     DefaultExtension = SnapshotFile.Extension,
                     FileTypes = { new FilePickerFileType("AwA-RamMap 快照") { Patterns = { $"*.{SnapshotFile.Extension}" } } }
                 };
-                if (action == Operation.Save)
+                if (action is Operation.Save or Operation.ExportRmp)
                 {
-                    options.SuggestedFileName = $"RamMap-{previous!.CapturedAt:yyyyMMdd-HHmmss}.{SnapshotFile.Extension}";
+                    bool rmp = action == Operation.ExportRmp;
+                    options.DefaultExtension = rmp ? "rmp" : SnapshotFile.Extension;
+                    options.FileTypes.Clear();
+                    options.FileTypes.Add(new FilePickerFileType(rmp ? "Sysinternals RAMMap 快照" : "AwA-RamMap 快照")
+                    { Patterns = { rmp ? "*.rmp" : $"*.{SnapshotFile.Extension}" } });
+                    options.SuggestedFileName = $"RamMap-{previous!.CapturedAt:yyyyMMdd-HHmmss}.{(rmp ? "rmp" : SnapshotFile.Extension)}";
                     var file = await storage!.SaveFileAsync(options);
                     if (file is not null)
                     {
-                        await Task.Run(() => SnapshotFile.Save(file.Path, previous));
-                        success = $"已保存快照：{file.Name}";
+                        if (rmp) await Task.Run(() => RamMapExport.Save(file.Path, previous));
+                        else await Task.Run(() => SnapshotFile.Save(file.Path, previous));
+                        success = $"已{(rmp ? "导出" : "保存")}：{file.Name}";
                     }
                 }
                 else
@@ -292,6 +299,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                             Shortcut: snapshotName is null ? "F5" : null, IsEnabled: !busy, OnClick: Refresh),
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
+                        new ArcMenuItem("export-rmp", "导出 RAMMap RMP…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.ExportRmp)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     CleanupMenu(),
                     Menu("设置",
@@ -299,6 +307,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors),
                         new ArcMenuItem("unit", $"切换到 {MemoryUnits.Label(settings.Unit == MemoryUnit.MiB ? MemoryUnit.GiB : MemoryUnit.MiB)}", IsEnabled: !busy, OnClick: () => { _ = ToggleUnitAsync(); })),
                     Menu("帮助",
+                        new ArcMenuItem("usage", "使用说明", OnClick: () => { showUsageHelp = true; Invalidate(); }),
                         new ArcMenuItem("search", "物理页查找说明", OnClick: () => { showSearchHelp = true; Invalidate(); }),
                         new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () => { showAbout = true; Invalidate(); })),
                     current == MemoryPage.Pages && selection is not null ? PageFilters(selection)
@@ -354,6 +363,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             ColumnDialog(),
             ColorDialog(),
             SearchHelpDialog(),
+            UsageHelpDialog(),
             AboutDialog(),
             CleanupDialog()
         ]

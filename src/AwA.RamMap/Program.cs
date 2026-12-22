@@ -23,9 +23,14 @@ internal static class Program
 #endif
         if (!SnapshotCommand.TryParse(options, out var command))
         {
-            Console.Error.WriteLine("用法：AwA.RamMap.exe [--open|-o <文件.awaram 或 文件.rmp> | --save <文件.awaram>]");
+            Console.Error.WriteLine("用法：AwA.RamMap.exe [--open|-o <文件.awaram 或 文件.rmp> | --save [--save-rmp] <文件> | --export-rmp <文件.awaram> <文件.rmp> | -Ew|-Es|-Em|-Et|-E0]");
             return 2;
         }
+        if (command.Cleanup is { } cleanup)
+            return SnapshotCommand.RunCleanup(cleanup);
+        if (command.ExportSourcePath is { } source && command.ExportPath is { } destination)
+            return SnapshotCommand.Export(source, destination);
+        if (command.ExportPath is { } exportPath) return SnapshotCommand.Save(exportPath);
         if (command.SavePath is { } path) return SnapshotCommand.Save(path);
         StartupSnapshot = command.OpenPath;
         return RunDesktop(args);

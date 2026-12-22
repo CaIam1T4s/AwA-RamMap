@@ -1,36 +1,76 @@
 namespace AwA.RamMap;
 
-internal readonly record struct SnapshotCommand(string? OpenPath = null, string? SavePath = null)
+internal readonly record struct SnapshotCommand(string? OpenPath = null, string? SavePath = null,
+    string? ExportSourcePath = null, string? ExportPath = null, MemoryCommand? Cleanup = null)
 {
     public static bool TryParse(string[] args, out SnapshotCommand command)
     {
         command = default;
         if (args.Length == 0) return true;
+        if (args is [var cleanup] && CleanupCommand(cleanup) is { } memory)
+        {
+            command = new(Cleanup: memory);
+            return true;
+        }
+        if (args is [var destination] && Path.GetExtension(destination).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+        {
+            // RAMMap accepts an output filename as the first positional argument.
+            command = new(ExportPath: destination);
+            return true;
+        }
+        if (args is ["--export-rmp", var input, var output] &&
+            Path.GetExtension(input).Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase) &&
+            Path.GetExtension(output).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+        {
+            command = new(ExportSourcePath: input, ExportPath: output);
+            return true;
+        }
         if (args is not [var option, var path] || string.IsNullOrWhiteSpace(path)) return false;
         string extension = Path.GetExtension(path);
-        if (!extension.Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase) &&
-            !(option is "-o" or "--open" && extension.Equals(".rmp", StringComparison.OrdinalIgnoreCase))) return false;
         switch (option)
         {
             case "-o":
             case "--open":
-                command = new(OpenPath: path);
-                return true;
-            case "--save":
+                if (extension.Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase) ||
+                    extension.Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+                {
+                    command = new(OpenPath: path);
+                    return true;
+                }
+                return false;
+            case "--save" when extension.Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase):
                 command = new(SavePath: path);
+                return true;
+            case "--save-rmp" when extension.Equals(".rmp", StringComparison.OrdinalIgnoreCase):
+                command = new(ExportPath: path);
                 return true;
             default:
                 return false;
         }
     }
 
-    // 不创建窗口，调用方可等待进程退出并检查结果。目标存在时即使发生并发写入也不覆盖。
+    private static MemoryCommand? CleanupCommand(string option) => option switch
+    {
+        "-Ew" => MemoryCommand.EmptyWorkingSets,
+        "-Es" => MemoryCommand.EmptySystemWorkingSet,
+        "-Em" => MemoryCommand.FlushModified,
+        "-Et" => MemoryCommand.PurgeStandby,
+        "-E0" => MemoryCommand.PurgeLowPriority,
+        _ => null
+    };
+
+    // 不创建窗口，调用方可等待进程退出并检查结果。目标存在时不覆盖。
     public static int Save(string path)
     {
         try
         {
             if (File.Exists(path)) throw new IOException("目标快照已存在。");
             var data = MemorySnapshot.Capture(includeFiles: true);
+            if (Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+            {
+                RamMapExport.Save(path, data, overwrite: false);
+                return data.PageError is null ? 0 : 3;
+            }
             SnapshotFile.Save(path, data, overwrite: false);
             if (data.PageError is null) return 0;
             Console.Error.WriteLine($"快照已保存，但未采集物理页：{data.PageError}");
@@ -39,6 +79,29 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
         catch (Exception ex)
         {
             Console.Error.WriteLine($"保存快照失败：{ex.Message}");
+            return 1;
+        }
+    }
+
+    public static int RunCleanup(MemoryCommand command)
+    {
+        Console.Error.Write($"将执行 {command}，这会改变整台计算机的内存状态。输入 YES 确认：");
+        if (!string.Equals(Console.ReadLine(), "YES", StringComparison.Ordinal)) return 4;
+        try { MemoryCleanup.Execute(command); return 0; }
+        catch (Exception ex) { Console.Error.WriteLine($"清理失败：{ex.Message}"); return 1; }
+    }
+
+    public static int Export(string sourcePath, string destination)
+    {
+        try
+        {
+            if (File.Exists(destination)) throw new IOException("目标快照已存在。");
+            RamMapExport.Save(destination, SnapshotFile.Open(sourcePath), overwrite: false);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"导出 RMP 失败：{ex.Message}");
             return 1;
         }
     }

@@ -58,6 +58,12 @@ Check(Enumerable.Range(0, 605).Aggregate(-1, (current, _) => SearchCursor.Move(c
     "查找跨页、首尾循环导航错误。");
 Check(SnapshotCommand.TryParse(["-o", "sample.RMP"], out var rmpCommand) && rmpCommand.OpenPath == "sample.RMP",
     "应支持命令行只读导入 RMP。");
+Check(SnapshotCommand.TryParse(["-Ew"], out var emptyWorking) && emptyWorking.Cleanup == MemoryCommand.EmptyWorkingSets &&
+    SnapshotCommand.TryParse(["-Es"], out var emptySystem) && emptySystem.Cleanup == MemoryCommand.EmptySystemWorkingSet &&
+    SnapshotCommand.TryParse(["--export-rmp", "sample.awaram", "sample.rmp"], out var export) &&
+    export.ExportSourcePath == "sample.awaram" && export.ExportPath == "sample.rmp" &&
+    SnapshotCommand.TryParse(["sample.rmp"], out var positional) && positional.ExportPath == "sample.rmp",
+    "RMP 导出和官方清理参数解析错误。");
 Check(SnapshotCommand.TryParse([], out var live) && live == default, "无参数应启动实时视图。");
 foreach (var option in new[] { "--open", "-o" })
     Check(SnapshotCommand.TryParse([option, samplePath], out var open) && open == new SnapshotCommand(OpenPath: samplePath),
@@ -65,6 +71,7 @@ foreach (var option in new[] { "--open", "-o" })
 Check(SnapshotCommand.TryParse(["--save", samplePath], out var save) && save == new SnapshotCommand(SavePath: samplePath),
     "保存参数解析错误。");
 Check(!SnapshotCommand.TryParse(["--save"], out _) && !SnapshotCommand.TryParse(["--save", "data.rmp"], out _) &&
+    !SnapshotCommand.TryParse(["-Ew", "extra"], out _) && !SnapshotCommand.TryParse(["--export-rmp", "a.rmp", "b.rmp"], out _) &&
     !SnapshotCommand.TryParse(["--open", samplePath, "--save", samplePath], out _) &&
     !SnapshotCommand.TryParse(["--unknown", samplePath], out _), "不应接受错误或冲突的参数。");
 
