@@ -11,11 +11,16 @@ internal static class PageFileNames
     private const int MaxBytes = 32 * 1024 * 1024;
     private const uint Enumerate = 0x22000F;
 
-    public static string?[]? Resolve(Dictionary<ulong, ushort> groups)
+    public static string?[]? Resolve(Dictionary<ulong, ushort> groups, out string? error)
     {
+        error = null;
         if (groups.Count == 0) return null;
         using var device = CreateFileW(@"\\?\GLOBALROOT\Device\FileInfo", 0x80000000, 7, 0, 3, 0, 0);
-        if (device.IsInvalid) return null;
+        if (device.IsInvalid)
+        {
+            error = $"FileInfo 驱动不可用（Win32 {Marshal.GetLastWin32Error()}），物理页文件路径将显示为未知。";
+            return null;
+        }
         // 请求版本与返回的日志布局版本是两个独立字段。仅在版本不匹配时尝试另一版本。
         int[] request = [Environment.OSVersion.Version.Build >= 22000 ? 16 : 15, 3, 0];
         int size = 4 * 1024 * 1024;
@@ -29,19 +34,26 @@ internal static class PageFileNames
                     if ((uint)written > size) return null;
                     return Parse(buffer.AsSpan(0, written), groups, FileWorkingSets.DriveNames());
                 }
-                int error = Marshal.GetLastWin32Error();
-                if (error == 643 && attempt == 0)
+                int win32Error = Marshal.GetLastWin32Error();
+                if (win32Error == 643 && attempt == 0)
                 {
                     request[0] = request[0] == 15 ? 16 : 15;
                     continue;
                 }
-                if (error is not (122 or 234) || size == MaxBytes || written > MaxBytes) return null;
+                if (win32Error is not (122 or 234) || size == MaxBytes || written > MaxBytes)
+                {
+                    error = $"FileInfo 枚举失败（Win32 {win32Error}），物理页文件路径将显示为未知。";
+                    return null;
+                }
                 size = Math.Min(MaxBytes, Math.Max(size * 2, written + 1024 * 1024));
             }
             finally { Array.Clear(buffer); }
         }
+        error = "FileInfo 驱动返回的数据不完整，物理页文件路径将显示为未知。";
         return null;
     }
+
+    public static string?[]? Resolve(Dictionary<ulong, ushort> groups) => Resolve(groups, out _);
 
     private static ushort U16(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
     private static uint U32(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);

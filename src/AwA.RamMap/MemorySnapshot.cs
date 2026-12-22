@@ -21,6 +21,8 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
     public PhysicalPageMap? PageMap { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? PageError { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FilePathError { get; init; }
 
     public static MemorySnapshot Capture(bool includeFiles = false)
     {

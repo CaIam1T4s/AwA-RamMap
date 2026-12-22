@@ -219,6 +219,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             notifications.Dismiss(progress);
             if (success is not null) notifications.Show(success, tone: ToastTone.Success);
             if (failure is not null) notifications.Show(failure, tone: ToastTone.Danger, durationMs: 0);
+            if (next?.Snapshot.PageMap?.FilePathError is { } fileError)
+                notifications.Show(fileError, tone: ToastTone.Danger, durationMs: 0);
             Invalidate();
         });
     }

@@ -9,6 +9,7 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
     public byte[] Flags { get; } = flags;
     public byte[]? Details { get; } = details;
     public string?[]? FilePaths { get; set; }
+    public string? FilePathError { get; set; }
     // 每页额外 48 位，按用途复用。文件偏移和进程用户虚拟地址以页为单位，池页只保留标签。
     public const int LocationBytes = 6;
     public byte[]? Locations { get; init; }

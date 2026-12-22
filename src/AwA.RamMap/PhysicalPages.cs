@@ -64,11 +64,12 @@ internal static partial class PhysicalPages
             throw new InvalidDataException("Windows 未返回有效的活动页信息。");
         try
         {
-            pages.FilePaths = PageFileNames.Resolve(files);
+            pages.FilePaths = PageFileNames.Resolve(files, out string? fileError);
+            pages.FilePathError = fileError;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            // 文件名不可用时保留物理页及其快照内对象编号。
+            pages.FilePathError = $"FileInfo 查询失败：{ex.Message}，物理页文件路径将显示为未知。";
         }
         return pages;
 
