@@ -146,6 +146,7 @@ internal sealed partial class MainView
     private void BindPageSort(Table grid, PageSelection source)
     {
         var columns = MemoryPage.Pages.Columns;
+        var visible = settings.VisibleColumns(MemoryPage.Pages.Name, columns);
         if (tables?.Snapshot is { PageMap.HasDetails: true } snapshot)
         {
             grid.SelectionMode = TableSelectionMode.Single;
@@ -163,9 +164,9 @@ internal sealed partial class MainView
         }
         int local = selectedPageOrdinal - batch * PageSelection.BatchSize;
         grid.SelectedIndex = local >= 0 && local < pageRows.Length ? local : null;
-        grid.OnReady = ready => pageTable = ready;
+        grid.OnReady = ready => { pageTable = ready; currentTable = ready; };
         grid.SortDirection = TableSortDirection.None;
-        if (source.Sort is { } sort)
+        if (source.Sort is { } sort && visible.Any(column => column.Key == columns[(int)sort.Field].Key))
         {
             grid.SortKey = columns[(int)sort.Field].Key;
             grid.SortDirection = sort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;

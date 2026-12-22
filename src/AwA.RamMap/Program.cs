@@ -66,12 +66,14 @@ public sealed class RamMapApplication : Application
             {
                 Title = "AwA-RamMap",
                 Decorations = WindowDecorations.None,
-                Size = settings.WindowSize
+                Size = settings.WindowSize,
+                Position = settings.WindowPosition
             })
             {
                 MinWidth = 560,
                 MinHeight = 520
             };
+            settings.RestorePosition(window);
             // Arc 0.1.17 的空手柄在当前布局下没有固有高度，保留原生宽度、圆角和交互。
             window.Styles.Add(AwAUI.Css.StyleSheet.Parse("""
                 [data-slot="arc-table-resize-handle"] { min-height: var(--arc-control-sm); }

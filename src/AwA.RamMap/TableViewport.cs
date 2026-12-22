@@ -21,8 +21,9 @@ internal sealed class TableViewport(UserSettings settings)
     public TableColumn[] ColumnsFor(TableColumn[] columns, string page)
     {
         sourcePage = page;
-        if (source == columns) return sized!;
-        return [.. columns.Select(column => settings.ColumnWidth(page, column.Key) is int width
+        var visible = settings.VisibleColumns(page, columns);
+        if (source == visible) return sized!;
+        return [.. visible.Select(column => settings.ColumnWidth(page, column.Key) is int width
             ? column with { Width = $"{width}px" } : column)];
     }
 

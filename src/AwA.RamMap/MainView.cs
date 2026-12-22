@@ -18,7 +18,10 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
     private bool showSearchHelp;
+    private bool showColumns;
+    private string columnsPageName = MemoryPage.Overview.Name;
     private Table? pageTable;
+    private Table? currentTable;
     private int selectedPageOrdinal = -1;
     private int findOrdinal = -1;
     private string processQuery = string.Empty;
@@ -66,13 +69,13 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         else
         {
             viewport.CaptureWidths(GridPage.Name);
-            if (viewport.Measure(GridPage.Columns, GridPage.Name)) InvalidateFromLayout();
+            if (viewport.Measure(settings.VisibleColumns(GridPage.Name, GridPage.Columns), GridPage.Name)) InvalidateFromLayout();
         }
     }
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showColumns || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
@@ -278,7 +281,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     CleanupMenu(),
-                    Menu("设置", new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors)),
+                    Menu("设置",
+                        new ArcMenuItem("columns", "显示列…", OnClick: EditColumns),
+                        new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors)),
                     Menu("帮助",
                         new ArcMenuItem("search", "物理页查找说明", OnClick: () => { showSearchHelp = true; Invalidate(); }),
                         new ArcMenuItem("about", "关于 AwA-RamMap", OnClick: () => { showAbout = true; Invalidate(); })),
@@ -330,6 +335,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 ]
             },
             new ToastStack { Store = notifications, Position = ToastPosition.BottomRight },
+            ColumnDialog(),
             ColorDialog(),
             SearchHelpDialog(),
             AboutDialog(),
@@ -393,6 +399,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
+        var visibleColumns = settings.VisibleColumns(GridPage.Name, GridPage.Columns);
         var grid = new Table
         {
             Key = GridPage.Name,
@@ -415,9 +422,10 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Striped = true,
             Bordered = true
         };
+        grid.OnReady = ready => currentTable = ready;
         if (current != MemoryPage.Pages)
         {
-            if (settings.TableSort(current.Name) is { } savedSort)
+            if (settings.TableSort(current.Name) is { } savedSort && visibleColumns.Any(column => column.Key == savedSort.Key))
             {
                 grid.SortKey = savedSort.Key;
                 grid.SortDirection = savedSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
