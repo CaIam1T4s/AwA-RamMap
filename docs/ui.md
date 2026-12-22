@@ -57,6 +57,8 @@
 
 [RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面仍按本项目规则将已清零和空闲页归入未分配。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
 
+[RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；对象键是本次导出的临时键，PoolInfo 留空，不写入未保存的内核指针。导出后用 `RamMapImport.Open()` 回读并核对页数和用途/状态计数。官方程序能读取此格式，但只有本项目记录过的字段可恢复。
+
 [SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 以 `AwA-RamMap` 加版本字节 2 为文件头，随后为小端长度及 `System.Text.Json` 源生成的元数据（最多 64 MiB）、列数和各数据列。文件上限 4 GiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
 - `GetPerformanceInfo` 返回以页为单位的物理内存、缓存、内核池和提交计数。已用量按总量减可用量计算。各指标有重叠，不能对表格逐行求和。
@@ -97,6 +99,10 @@
 [MainView.Files.cs](../src/AwA.RamMap/MainView.Files.cs) 复用 Arc 表格选择和排序，摘要按路径汇总，详情按 PID 拆分。`WorkingSets` 是快照的可选字段，旧快照缺少该字段时不回查本机。保存前和打开时检查路径唯一性、进程引用和页数范围。
 
 ## 清理操作
+
+[MainView.UsageHelp.cs](../src/AwA.RamMap/MainView.UsageHelp.cs) 提供内置 Usage 说明，解释各页用途、字段限制、快捷键、快照和清理影响。
+
+[SnapshotCommand.cs](../src/AwA.RamMap/SnapshotCommand.cs) 兼容 `--save-rmp`、`--export-rmp`、RMP 位置输出文件和 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0`。命令行清理在输入完整 `YES` 前只返回退出码 4，不执行 `MemoryCleanup`。导出和参数解析在离线测试覆盖，清理不执行真实系统操作。
 
 [MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台执行。「系统工作集」使用 [SetSystemFileCacheSize](https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-setsystemfilecachesize) 清空文件系统缓存工作集，两个大小均为 `(SIZE_T)-1`，标志为 0，不改变缓存限制策略，仅启用 `SeIncreaseQuotaPrivilege`。进程工作集及其余三项使用 Windows 内部接口 `NtSetSystemInformation(SystemMemoryListInformation)` 和 `SeProfileSingleProcessPrivilege`。两条路径均仅在临时令牌上启用已有权限，调用结束即释放。成功后重新采集，失败保留原数据。
 

@@ -304,6 +304,7 @@ static void TestRamMap()
 {
     string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.RMP");
     string converted = Path.ChangeExtension(path, "awaram");
+    string exported = Path.Combine(Path.GetDirectoryName(path)!, $"{Guid.NewGuid():N}.rmp");
     static string hex(params ulong[] words) => Convert.ToHexString(System.Runtime.InteropServices.MemoryMarshal.AsBytes(words.AsSpan()));
     var header = new ulong[24];
     header[0] = 0x100000001;
@@ -331,6 +332,10 @@ static void TestRamMap()
             data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 && data.WorkingSets is null,
             "RMP 进程、状态或离线数据错误。");
         SnapshotFile.Save(converted, data);
+        RamMapExport.Save(exported, data);
+        var rmp = SnapshotFile.Open(exported);
+        Check(rmp.ImportedFromRamMap && rmp.PageMap!.Count == data.PageMap!.Count &&
+            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags), "RMP 导出后导入页数据错误。");
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
             "RMP 转存丢失来源、路径或偏移。");
@@ -343,7 +348,7 @@ static void TestRamMap()
             Reject(() => SnapshotFile.Open(path));
         }
     }
-    finally { File.Delete(path); File.Delete(converted); }
+    finally { File.Delete(path); File.Delete(converted); File.Delete(exported); }
 }
 if (args is ["--write-ui-sample", var output])
 {
