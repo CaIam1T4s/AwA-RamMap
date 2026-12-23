@@ -164,6 +164,7 @@ internal static class RamMapImport
         }
         if (xml.ReadElementContentAsBinHex(buffer, 0, 1) != 0) throw Invalid("PfnDatabase 尾部");
         Array.Clear(buffer);
+        ApplyProcessPfnLists(pages, snapshot.Ranges, processPfns);
         CheckCounts(states, lists);
         CheckCounts(uses, usages);
         CheckCounts(cross, matrix);
@@ -190,6 +191,39 @@ internal static class RamMapImport
                 offset += read;
             }
         }
+    }
+
+    private static void ApplyProcessPfnLists(PhysicalPageMap pages, PhysicalRange[] ranges,
+        Dictionary<int, HashSet<uint>> processPfns)
+    {
+        foreach (var (processIndex, compressedIndexes) in processPfns)
+        {
+            foreach (uint compressed in compressedIndexes)
+            {
+                int global = ExpandCompressedIndex(ranges, compressed);
+                if ((uint)global >= (uint)pages.Count || PhysicalPages.Use(pages.Flags[global]) != 0)
+                    throw Invalid("Process PFNs 用途");
+                int? existing = pages.ProcessIndex(global);
+                ushort owner = checked((ushort)(processIndex + 1));
+                if (existing is int value && value != processIndex)
+                    throw Invalid("Process PFNs 归属冲突");
+                pages.SetProcessOwner(global, owner);
+            }
+        }
+    }
+
+    private static int ExpandCompressedIndex(PhysicalRange[] ranges, uint compressed)
+    {
+        ulong remaining = compressed;
+        ulong global = 0;
+        foreach (var range in ranges)
+        {
+            ulong pages = range.Length / 4096;
+            if (remaining < pages) return checked((int)(global + remaining));
+            remaining -= pages;
+            global += pages;
+        }
+        throw Invalid("Process PFNs 页号越界");
     }
 
     private static void CheckCounts(byte[] raw, long[] counts)
