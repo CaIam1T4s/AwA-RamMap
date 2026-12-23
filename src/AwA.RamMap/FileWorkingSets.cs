@@ -3,8 +3,15 @@ using Microsoft.Win32.SafeHandles;
 
 namespace AwA.RamMap;
 
-internal readonly record struct FileResidentPages(int ProcessId, int Pages);
-internal sealed record ResidentFile(string Path, FileResidentPages[] Processes);
+internal readonly record struct FileResidentPages(int ProcessId, int Pages, int? Views = null, int? SharedPages = null);
+internal sealed record ResidentFile(string Path, FileResidentPages[] Processes)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? Views => Processes.All(p => p.Views.HasValue) ? Processes.Sum(p => (long)p.Views!.Value) : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? SharedPages => Processes.All(p => p.SharedPages.HasValue) ? Processes.Sum(p => (long)p.SharedPages!.Value) : null;
+}
+
 internal sealed record FileWorkingSets(int ScannedProcesses, ResidentFile[] Files)
 {
     // 仅查询工作集与映射元数据，不读取进程内存内容，不请求调试权限。
@@ -20,18 +27,20 @@ internal sealed record FileWorkingSets(int ScannedProcesses, ResidentFile[] File
             using var handle = OpenProcess(0x0400 | 0x0010, false, process.Id); // QUERY_INFORMATION | VM_READ
             if (handle.IsInvalid || !ReadWorkingSet(handle, ref pages, out int count)) continue;
             scanned++;
-            var byPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var byPath = new Dictionary<string, (int Pages, int Views, int Shared)>(StringComparer.OrdinalIgnoreCase);
             foreach (var mapping in CountMappings(handle, pages, count))
             {
                 int length = K32GetMappedFileNameW(handle, mapping.Key, name, name.Length);
                 if (length <= 0 || length >= name.Length) continue;
                 string path = ToDisplayPath(new string(name, 0, length), drives);
-                byPath[path] = byPath.GetValueOrDefault(path) + mapping.Value;
+                var previous = byPath.GetValueOrDefault(path);
+                byPath[path] = (previous.Pages + mapping.Value.Pages, previous.Views + 1,
+                    previous.Shared + mapping.Value.Shared);
             }
             foreach (var (path, resident) in byPath)
             {
                 if (!files.TryGetValue(path, out var uses)) files[path] = uses = [];
-                uses.Add(new(process.Id, resident));
+                uses.Add(new(process.Id, resident.Pages, resident.Views, resident.Shared));
             }
         }
 
@@ -50,30 +59,42 @@ internal sealed record FileWorkingSets(int ScannedProcesses, ResidentFile[] File
             buffer = new ulong[buffer.Length * 2];
         }
         if (buffer[0] >= (ulong)buffer.Length) return false;
-        // x64 PSAPI_WORKING_SET_BLOCK：Shared 位为 8，高 52 位为虚拟页号。
+        count = SelectMappedPages(buffer);
+        return true;
+    }
+
+    internal static int SelectMappedPages(ulong[] buffer)
+    {
+        int count = 0;
+        // x64 PSAPI_WORKING_SET_BLOCK：Shared 位为 8，ShareCount 位于 5–7 位。
         // 排除进程私有页（含写时复制产生的私有副本）。
         for (int i = 1; i <= (int)buffer[0]; i++)
         {
             ulong block = buffer[i];
-            if ((block & 0x100) != 0) buffer[++count] = block & ~0xfffUL;
+            if ((block & 0x100) != 0) buffer[++count] = block;
         }
         Array.Sort(buffer, 1, count);
-        return true;
+        return count;
     }
 
-    private static Dictionary<nuint, int> CountMappings(SafeProcessHandle handle, ulong[] pages, int count)
+    internal static bool IsSharedReference(ulong block) => (block & 0x100) != 0 && ((block >> 5) & 7) > 1;
+
+    private static Dictionary<nuint, (int Pages, int Shared)> CountMappings(SafeProcessHandle handle, ulong[] pages, int count)
     {
-        var mappings = new Dictionary<nuint, int>();
+        var mappings = new Dictionary<nuint, (int Pages, int Shared)>();
         for (int i = 1; i <= count;)
         {
-            nuint address = (nuint)pages[i++];
+            nuint address = (nuint)(pages[i++] & ~0xfffUL);
             if (VirtualQueryEx(handle, address, out var region, (nuint)Marshal.SizeOf<MemoryRegion>()) == 0)
                 break;
             nuint end = region.BaseAddress + region.RegionSize;
             int start = i - 1;
-            while (i <= count && pages[i] < end) i++;
+            while (i <= count && (pages[i] & ~0xfffUL) < end) i++;
             if (region.Type is not (0x40000 or 0x1000000)) continue; // MEM_MAPPED | MEM_IMAGE
-            mappings[region.AllocationBase] = mappings.GetValueOrDefault(region.AllocationBase) + i - start;
+            var previous = mappings.GetValueOrDefault(region.AllocationBase);
+            int shared = previous.Shared;
+            for (int j = start; j < i; j++) if (IsSharedReference(pages[j])) shared++;
+            mappings[region.AllocationBase] = (previous.Pages + i - start, shared);
         }
         return mappings;
     }

@@ -286,6 +286,19 @@ try
     Check(new PageSelection(loaded, state: 7, processIndex: 1).ReadBatch(0, snapshot.Ranges).Single().Address == 69632 &&
         new PageSelection(loaded, state: 6, processIndex: 1).Count == 0, "进程与状态组合筛选错误。");
     Reject(() => SnapshotFile.Save(path, snapshot with { Processes = [snapshot.Processes[0] with { SessionId = -1 }] }));
+    ulong[] blocks = [4, 0x5140, 0x2120, 0x10e0, 0x31e0];
+    Check(FileWorkingSets.SelectMappedPages(blocks) == 3 && blocks[1] == 0x2120 &&
+        !FileWorkingSets.IsSharedReference(blocks[1]) && FileWorkingSets.IsSharedReference(blocks[2]) &&
+        FileWorkingSets.IsSharedReference(blocks[3]), "可共享页、私有副本与多进程共享引用混淆。");
+    MemorySnapshot WithRefs(int? views, int? shared) => snapshot with
+    {
+        WorkingSets = new(1, [new(@"C:\same.dll", [new(snapshot.Processes[0].Id, 3, views, shared)])])
+    };
+    SnapshotFile.Save(path, WithRefs(2, 1));
+    Check(SnapshotFile.Open(path).WorkingSets!.Files.Single() is { Views: 2, SharedPages: 1 }, "映射引用往返错误。");
+    Check(WithRefs(null, null).WorkingSets!.Files.Single() is { Views: null, SharedPages: null }, "未知共享引用不能补零。");
+    Reject(() => SnapshotFile.Save(path, WithRefs(4, 1)));
+    Reject(() => SnapshotFile.Save(path, WithRefs(2, 4)));
     byte[] saved = File.ReadAllBytes(path);
     File.WriteAllBytes(path, saved[..^1]);
     Reject(() => SnapshotFile.Open(path));

@@ -230,7 +230,9 @@ internal static class SnapshotFile
                 {
                     scanned.Add(entry.ProcessId);
                     pages += entry.Pages;
-                    if (entry.Pages <= 0 || pages > long.MaxValue / m.PageSize || !ids.Contains(entry.ProcessId) ||
+                    if (entry.Pages <= 0 || entry.Views is <= 0 || entry.Views > entry.Pages ||
+                        entry.SharedPages is < 0 || entry.SharedPages > entry.Pages ||
+                        pages > long.MaxValue / m.PageSize || !ids.Contains(entry.ProcessId) ||
                         !references.Add(entry.ProcessId) || scanned.Count > sets.ScannedProcesses)
                         throw new InvalidDataException("快照的文件工作集无效。");
                 }

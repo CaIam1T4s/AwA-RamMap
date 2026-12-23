@@ -40,11 +40,13 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
     public static readonly MemoryPage Files = new("文件摘要",
         ("文件名", 208), ("唯一物理页 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
-        ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
+        ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("文件对象数", 134),
+        ("驻留视图数", 134), ("多进程共享引用 (MiB)", 212), ("转换中 (MiB)", 150), ("损坏 (MiB)", 138), ("完整路径", 510));
     public static readonly MemoryPage Pool = new("内存池",
         ("Pool Tag", 126), ("分配记录数", 130), ("分配容量 (MiB)", 170), ("已识别物理页", 150), ("物理容量 (MiB)", 170));
     public static readonly MemoryPage FileDetails = new("文件详细信息",
-        ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125));
+        ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125),
+        ("驻留视图数", 134), ("多进程共享引用 (MiB)", 212));
     public bool IsFilePage => this == Files || this == FileDetails;
     public static readonly MemoryPage[] All = [
         Overview, Processes, Priority, Pages, Ranges, Files, Pool, FileDetails
@@ -155,7 +157,9 @@ internal sealed partial class SnapshotTables
                 return MemoryPage.Files.Row(path, Path.GetFileName(path), tables.PageSize(physical?.Total),
                     tables.PageSize(physical?.States[6]), tables.PageSize(physical?.States[2]), tables.PageSize(physical?.States[3]),
                     tables.PageSize(physical?.States[4]), file is null ? "—" : size(file.Processes.Sum(p => (long)p.Pages)),
-                    file?.Processes.Length.ToString("N0") ?? "—", path);
+                    file?.Processes.Length.ToString("N0") ?? "—", physical?.Objects.Count.ToString("N0") ?? "—",
+                    file?.Views?.ToString("N0") ?? "—", file?.SharedPages is long shared ? size(shared) : "—",
+                    tables.PageSize(physical?.States[7]), tables.PageSize(physical?.States[5]), path);
             })];
         }
         return tables;
@@ -228,7 +232,8 @@ internal sealed partial class SnapshotTables
         if (file is null) return [];
         var names = Snapshot.Processes.ToDictionary(p => p.Id, p => p.Name);
         return [.. file.Processes.Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),
-            names[p.ProcessId], p.ProcessId.ToString(), Size(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0")))];
+            names[p.ProcessId], p.ProcessId.ToString(), Size(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0"),
+            p.Views?.ToString("N0") ?? "—", PageSize(p.SharedPages)))];
     }
 
     public TableRow[] FilterProcesses(string query)
