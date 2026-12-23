@@ -56,6 +56,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         Root.Input.PreviewKeyDown += HandleShortcut;
         if (startupSnapshot is null) Refresh();
         else _ = RunAsync(Operation.Open, openPath: startupSnapshot);
+#if UI_REGRESSION
+        _ = RunUiChecksAsync();
+#endif
     }
 
     protected override void OnUnmount()

@@ -66,9 +66,12 @@ internal sealed partial class MainView
         if (parts is null || !expanded.Contains("total") || !expanded.Contains($"file-{parts[1]}")) next = null;
         if (next is not null) expanded.Add(next);
         expandedFiles = [.. expanded];
-        if (selectedFile is { } path)
-            expandedFileStates[path] = new(expandedFiles, next, fileBatch);
-        if (next == fileBranch) { Invalidate(); return; }
+        if (next == fileBranch)
+        {
+            if (selectedFile is { } path) expandedFileStates[path] = new(expandedFiles, next, fileBatch);
+            Invalidate();
+            return;
+        }
         int revision = ++branchRevision;
         fileBranch = next;
         branchPages = null;
@@ -157,6 +160,7 @@ internal sealed partial class MainView
         branchRevision++;
         branchPages = null;
         fileBranch = null;
+        fileBatch = 0;
         fileTree = tables?.TreeFor(selectedFile) ?? [];
         string[] defaultExpanded = fileTree.Length == 0 ? [] : ["total", fileTree[0].Children![0].Id];
         if (selectedFile is { } path && expandedFileStates.TryGetValue(path, out var saved))

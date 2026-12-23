@@ -28,6 +28,7 @@ internal sealed class UserSettings
     public static UserSettings Load()
     {
         var result = new UserSettings();
+#if !UI_REGRESSION
         try
         {
             result.WindowWidth = Clamp(Convert.ToInt32(Registry.GetValue(RegistryPath, "WindowWidth", result.WindowWidth)));
@@ -69,6 +70,7 @@ internal sealed class UserSettings
                 }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or FormatException or InvalidCastException or ArgumentException) { }
+#endif
         return result;
     }
 
@@ -143,6 +145,7 @@ internal sealed class UserSettings
 
     public void Save(Window window, string pageName)
     {
+#if !UI_REGRESSION
         try
         {
             PageName = pageName;
@@ -164,6 +167,7 @@ internal sealed class UserSettings
             Registry.SetValue(RegistryPath, HiddenColumnsValue, hiddenColumns.SelectMany(pair => pair.Value.Select(key => $"{pair.Key}\u001f{key}" )).ToArray());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { }
+#endif
     }
 
     private static string Key(string page, string key) => page + "\u001f" + key;

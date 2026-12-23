@@ -23,4 +23,12 @@
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <PackageReference Include="AwAUI.DevTools" Version="0.2.26" PrivateAssets="all" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(UiRegression)' == 'true'">
+    <DefineConstants>$(DefineConstants);UI_REGRESSION</DefineConstants>
+    <IntermediateOutputPath>obj/UiRegression/</IntermediateOutputPath>
+    <OutputPath>bin/UiRegression/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and '$(UiRegression)' == 'true'">
+    <Compile Include="../../tests/UI/*.cs" />
+  </ItemGroup>
 </Project>

@@ -2,6 +2,12 @@ using AwA.RamMap;
 using System.Buffers.Binary;
 using System.Text;
 
+if (args is ["--ui-fixtures", var directory])
+{
+    UiFixtures.Write(directory);
+    return;
+}
+
 if (args is ["--interop", var officialPath, var roundtripPath, var comparison])
 {
     Environment.ExitCode = SystemChecks.Interop(officialPath, roundtripPath, comparison);

@@ -44,6 +44,29 @@ jobs:
           path: live.json
           retention-days: 7
 
+  windows-ui:
+    name: Windows x64 / Arc UI regression
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore locked dependencies
+        run: dotnet restore --locked-mode
+      - name: Exercise the desktop window with synthetic snapshots
+        shell: powershell
+        run: ./tests/UI/Run.ps1 -Report ui.json
+      - name: Upload UI checkpoints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-windows-2025
+          path: ui.json
+          retention-days: 7
+          if-no-files-found: error
+
   windows-arm64-probe:
     name: Windows ARM64 compile probe
     runs-on: windows-11-arm

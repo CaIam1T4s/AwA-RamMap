@@ -104,6 +104,17 @@ dotnet run --project tests/PhysicalPages -- --live src/AwA.RamMap/bin/Release/ne
 
 测试调用原生程序 `--save`、`--export-rmp`，验证进程、工作集扫描、物理范围、页数、备用优先级、用途与状态交叉计数及 RMP 回读。无管理员权限、缺失物理页或计数不一致均失败；FileInfo、池记录和系统列表计数随系统策略变化，仅报告可用性。不执行清理、不修改驱动。临时快照在结束时删除，CI 仅保留汇总 JSON 七天；ARM64 仍只编译。
 
+### Windows 窗口回归
+
+推送和 PR 会在 `windows-2025` 独立运行 `Windows x64 / Arc UI regression`。本机在有桌面会话的 Windows x64 上，从仓库根目录执行：
+
+```powershell
+dotnet restore --locked-mode
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/UI/Run.ps1 -Report ui.json
+```
+
+脚本构建专用 Debug 程序，使用合成 `.awaram` 和 `.rmp` 打开真实窗口，检查八个页签的缩放、表格末行、查找和选择、文件树分页及快照隔离。不需要官方 RAMMap，也不执行内存清理。测试期间请勿操作测试窗口。失败时下载 `ui-windows-2025` 中的 `ui.json` 查看 `stage`、`detail` 和已完成的 `steps`。窗口无法创建或超时均视为失败，启动前的错误请查看作业日志。[测试说明](docs/ui.md#窗口自动回归)。
+
 ### RAMMap 1.6x 官方互操作回归
 
 目标为 1.6x 的 amd64 XML 1.0 格式，已实测 1.62 和 1.64。1.5x 不在兼容目标内。快照不标明生成程序的发行版本，导入仍按实际格式和数据结构校验。
