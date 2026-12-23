@@ -205,7 +205,7 @@ internal sealed partial class MainView
         if (summary)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = OpenFileDetails;
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenFileDetails(index); };
             grid.OnRowActivated = (row, _) => OpenFileDetails(Array.IndexOf(filteredFiles, row));
         }
         return new Div
@@ -235,7 +235,7 @@ internal sealed partial class MainView
                     ]
                 },
                 ShowingFileTree ? new Div() : TableFindToolbar(!summary && (showFileProcesses || fileTree.Length == 0)),
-                ShowingFileTree ? FileTree() : table,
+                ShowingFileTree ? FileTree() : TableContext(table),
                 ShowingFileTree && branchPages is { BatchCount: > 1 } branch ? new Div
                 {
                     Style = "display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;gap:8px;padding:6px;",

@@ -76,8 +76,68 @@ internal sealed partial class MainView
     private Node TableFindContent(Node table) => new Div
     {
         Style = "display:flex;flex-direction:column;flex:1;min-height:0;",
-        Children = [TableFindToolbar(current != MemoryPage.Processes && current != MemoryPage.Ranges && current != MemoryPage.Priority), table]
+        Children = [TableFindToolbar(current != MemoryPage.Processes && current != MemoryPage.Ranges && current != MemoryPage.Priority), TableContext(table)]
     };
+
+    private Node TableContext(Node content) => new ContextMenu
+    {
+        Items =
+        [
+            new ArcMenuItem("copy-row", "复制当前行", "Ctrl+C", OnClick: CopySelectedRow,
+                IsEnabled: SelectedTableRow() is not null),
+            new ArcMenuItem("copy-table", "复制当前表格", OnClick: CopyCurrentTable,
+                IsEnabled: CurrentFindRows().Length > 0),
+            new ArcMenuItem("copy-path", "复制完整路径", OnClick: CopySelectedPath,
+                IsEnabled: SelectedPath() is not null)
+        ],
+        Children = [content]
+    };
+
+    private TableRow? SelectedTableRow()
+    {
+        var rows = CurrentFindRows();
+        return tableFindSelected is int index && (uint)index < (uint)rows.Length ? rows[index] : null;
+    }
+
+    private string? SelectedPath() => SelectedTableRow()?.Cells.GetValueOrDefault("完整路径")
+        ?? (current.IsFilePage ? selectedFile : null);
+
+    private void CopySelectedRow()
+    {
+        var row = SelectedTableRow();
+        if (row is null) return;
+        var columns = settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit));
+        CopyText(string.Join("\t", columns.Select(column => row.Cells.GetValueOrDefault(column.Key, ""))));
+    }
+
+    private void CopyCurrentTable()
+    {
+        var rows = CurrentFindRows();
+        var columns = settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit));
+        string text = string.Join(Environment.NewLine,
+            new[] { string.Join("\t", columns.Select(column => column.Header)) }
+                .Concat(rows.Select(row => string.Join("\t", columns.Select(column => row.Cells.GetValueOrDefault(column.Key, ""))))));
+        CopyText(text);
+    }
+
+    private void CopySelectedPath()
+    {
+        if (SelectedPath() is { } path) CopyText(path);
+    }
+
+    private void CopyText(string text)
+    {
+        try
+        {
+            WindowsClipboard.SetText(text);
+            notifications.Show("已复制到剪贴板", tone: ToastTone.Success);
+        }
+        catch (Exception ex)
+        {
+            notifications.Show($"复制失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+        }
+        Invalidate();
+    }
 
     private Node TableFindToolbar(bool includeInput)
     {

@@ -102,6 +102,7 @@ internal sealed partial class MainView
             grid.SelectedIndexChanged = index =>
             {
                 // Arc 返回排序前的原始行号，恰好是 0–7 的优先级。
+                tableFindSelected = index;
                 if ((uint)index < 8) _ = FilterPagesAsync(-1, 2, priority: index);
             };
         }

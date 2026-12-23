@@ -20,6 +20,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private bool showSearchHelp;
     private bool showUsageHelp;
     private bool showFileInfo;
+    private bool showSnapshotInfo;
     private bool showColumns;
     private string columnsPageName = MemoryPage.Overview.Name;
     private Table? pageTable;
@@ -81,7 +82,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showSnapshotInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
@@ -303,6 +304,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new ArcMenuItem("open", "打开快照…", IsEnabled: !busy, OnClick: () => _ = RunAsync(Operation.Open)),
                         new ArcMenuItem("save", "保存快照…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.Save)),
                         new ArcMenuItem("export-rmp", "导出 RAMMap RMP…", IsEnabled: !busy && tables is not null, OnClick: () => _ = RunAsync(Operation.ExportRmp)),
+                        new ArcMenuItem("snapshot-info", "快照信息…", IsEnabled: tables is not null, OnClick: () => { showSnapshotInfo = true; Invalidate(); }),
                         new ArcMenuItem("exit", "退出", OnClick: window.Close)),
                     CleanupMenu(),
                     Menu("设置",
@@ -369,6 +371,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             SearchHelpDialog(),
             UsageHelpDialog(),
             FileInfoDialog(),
+            SnapshotInfoDialog(),
             PoolDialog(),
             AboutDialog(),
             CleanupDialog()
@@ -465,6 +468,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         grid.OnReady = ready => currentTable = ready;
         if (current != MemoryPage.Pages)
         {
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; Invalidate(); };
             var page = GridPage;
             grid.SortDirection = TableSortDirection.None;
             if (EffectiveTableSort() is { } sort)
@@ -489,12 +493,12 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Pool)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = OpenPoolPages;
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenPoolPages(index); };
         }
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = OpenProcessPages;
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenProcessPages(index); };
             grid.OnRowActivated = (_, index) => OpenProcessPages(index);
         }
         var table = new Div
@@ -507,7 +511,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Ranges && snapshot.PageMap is not null)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = OpenRangePages;
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenRangePages(index); };
         }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);
@@ -535,7 +539,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 } : new Div(),
                 showUsage && tables.UsageCounts is { } usage ? UsageDistribution(usage) : Distribution(snapshot.Lists, ratio),
                 TableFindToolbar(true),
-                table
+                TableContext(table)
             ]
         };
     }
