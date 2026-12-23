@@ -26,9 +26,7 @@ internal static class RamMapImport
             string? application = xml.GetAttribute("Application");
             string? version = xml.GetAttribute("Version");
             string? architecture = xml.GetAttribute("Architecture");
-            if (application != "RamMap") throw new InvalidDataException($"不支持的 RMP 应用：{application ?? "未提供"}。");
-            if (version != "1.0") throw new InvalidDataException($"不支持的 RAMMap RMP 版本：{version ?? "未提供"}。");
-            if (architecture != "amd64") throw new InvalidDataException($"不支持的 RAMMap RMP 架构：{architecture ?? "未提供"}。");
+            RamMapCompatibility.Validate(application, version, architecture);
             xml.ReadStartElement("root");
             var ranges = ReadRanges(xml);
             var owners = new Dictionary<ulong, ushort>();

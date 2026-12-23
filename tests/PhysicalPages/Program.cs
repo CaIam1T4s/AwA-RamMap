@@ -64,6 +64,7 @@ Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative,
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 1) == 1 &&
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 3) == 3,
     "官方压缩 PFN 跨物理空洞展开错误。");
+Check(RamMapCompatibility.Description == "RAMMap XML 1.0 · amd64", "RMP 兼容范围说明错误。");
 Check(PhysicalPages.VisibleUseIndices.SequenceEqual(Enumerable.Range(0, 14)), "RAMMap 保留用途不应出现在筛选和分布控件。");
 var validStates = new long[8];
 var validUses = new long[16];

@@ -12,6 +12,6 @@
     <Compile Include="../../src/AwA.RamMap/PoolTags.cs;../../src/AwA.RamMap/PhysicalPages.cs;../../src/AwA.RamMap/PhysicalPageMap.cs" />
     <Compile Include="../../src/AwA.RamMap/PageOwners.cs;../../src/AwA.RamMap/PageFileNames.cs" />
     <Compile Include="../../src/AwA.RamMap/SnapshotCommand.cs;../../src/AwA.RamMap/MemoryUnits.cs;../../src/AwA.RamMap/SearchCursor.cs;../../src/AwA.RamMap/PageDistribution.cs" />
-    <Compile Include="../../src/AwA.RamMap/RamMapImport.cs;../../src/AwA.RamMap/RamMapExport.cs;../../src/AwA.RamMap/SnapshotFile.cs;../../src/AwA.RamMap/PageSelection.cs;../../src/AwA.RamMap/PageSearch.cs;../../src/AwA.RamMap/PageSort.cs" />
+    <Compile Include="../../src/AwA.RamMap/RamMapCompatibility.cs;../../src/AwA.RamMap/RamMapImport.cs;../../src/AwA.RamMap/RamMapExport.cs;../../src/AwA.RamMap/SnapshotFile.cs;../../src/AwA.RamMap/PageSelection.cs;../../src/AwA.RamMap/PageSearch.cs;../../src/AwA.RamMap/PageSort.cs" />
   </ItemGroup>
 </Project>

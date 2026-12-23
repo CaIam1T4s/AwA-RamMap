@@ -41,6 +41,7 @@ internal sealed partial class MainView
                     InfoRow("物理页", page),
                     InfoRow("文件数据", files),
                     InfoRow("文件格式", format),
+                    snapshot.ImportedFromRamMap ? InfoRow("兼容范围", RamMapCompatibility.Description) : new Div(),
                     InfoRow("系统性能", performance),
                     InfoRow("工作集", snapshot.WorkingSets is null ? "未提供" : "已提供"),
                     string.IsNullOrEmpty(missing) ? new Div() : new Div
