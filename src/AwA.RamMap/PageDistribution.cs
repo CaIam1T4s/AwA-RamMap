@@ -15,6 +15,9 @@ internal static class PageDistribution
         }
     }
 
+    public static (int Total, int Assigned) PrivateCoverage(int[,] usage, int[]?[] byProcess) =>
+        (ByState(usage, 0).Sum(), byProcess.Sum(states => states?.Sum() ?? 0));
+
     public static int[] ByState(int[,] usage, int use)
     {
         int row = use < 0 ? usage.GetLength(0) - 1 : use;

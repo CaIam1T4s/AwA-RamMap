@@ -12,7 +12,12 @@ internal static class MemoryUnits
     public static string Bytes(long bytes, MemoryUnit unit) =>
         (bytes / Divisor(unit)).ToString("N2", CultureInfo.CurrentCulture);
 
-    public static string Pages(int? pages, MemoryUnit unit) => pages is int count
-        ? (count / (unit == MemoryUnit.GiB ? 262_144d : 256d)).ToString("#,##0.00####", CultureInfo.CurrentCulture)
-        : "—";
+    public static string Pages(int? pages, MemoryUnit unit) => PageCapacity(pages, 4096, unit);
+
+    // 累计重新分配页数可能超过实际页数，不能先在 long 中乘页大小。
+    public static string PageCapacity(decimal? pages, long pageSize, MemoryUnit unit) => pages is decimal count
+        ? PreciseBytes(count * pageSize, unit) : "—";
+
+    public static string PreciseBytes(decimal bytes, MemoryUnit unit) =>
+        (bytes / (decimal)Divisor(unit)).ToString("#,##0.00####", CultureInfo.CurrentCulture);
 }

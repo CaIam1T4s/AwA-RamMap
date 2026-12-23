@@ -8,7 +8,15 @@ using Microsoft.Win32.SafeHandles;
 namespace AwA.RamMap;
 
 internal sealed record ProcessMemory(string Name, int Id, long WorkingSet, long PrivateBytes, long PeakWorkingSet, int? SessionId = null);
-internal readonly record struct PhysicalRange(ulong Start, ulong Length);
+internal readonly record struct PhysicalRange(ulong Start, ulong Length)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ulong EndInclusive => Start + (Length - 1);
+
+    public (ulong First, ulong Last)? Frames(ulong pageSize) =>
+        pageSize != 0 && Length != 0 && Start % pageSize == 0 && Length % pageSize == 0 && Length - 1 <= ulong.MaxValue - Start
+            ? (Start / pageSize, EndInclusive / pageSize) : null;
+}
 internal sealed record PageLists(long Zeroed, long Free, long Modified, long ModifiedNoWrite, long Bad,
     long[] Standby, long[] Repurposed);
 

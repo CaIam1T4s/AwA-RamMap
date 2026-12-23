@@ -116,6 +116,14 @@ internal sealed partial class MainView
                 });
             }
         }
+        if (current == MemoryPage.Processes && query.Length == 0 && tables?.PrivateCoverage is { } coverage)
+        {
+            children.Add(new Div
+            {
+                Class = "text-secondary text-xs",
+                Children = [$"进程私有页 {coverage.Total:N0} · 已归属 {coverage.Assigned:N0} · 未归属 {coverage.Total - coverage.Assigned:N0}"]
+            });
+        }
         if (children.Count == 0) return new Div();
         return new Div
         {

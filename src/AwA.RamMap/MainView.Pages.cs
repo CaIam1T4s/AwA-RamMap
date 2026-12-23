@@ -113,8 +113,8 @@ internal sealed partial class MainView
                 {
                     Style = "flex:1;min-width:0;",
                     Children = [
-                        new Div { Children = [$"备用合计 {total:N0} 页 · {tables.Size(total * tables.Snapshot.Memory.PageSize)} {tables.UnitLabel}"] },
-                        new Div { Class = "text-secondary", Children = [$"累计重新分配 {tables.RepurposedTotal?.ToString("N0") ?? "—"} 页"] }
+                        new Div { Children = [$"备用合计 {total:N0} 页 · {MemoryUnits.PageCapacity(total, tables.Snapshot.Memory.PageSize, tables.Unit)} {tables.UnitLabel}"] },
+                        new Div { Class = "text-secondary", Children = [$"累计重新分配 {tables.RepurposedTotal?.ToString("N0") ?? "—"} 页 · {MemoryUnits.PageCapacity(tables.RepurposedTotal, tables.Snapshot.Memory.PageSize, tables.Unit)} {tables.UnitLabel}"] }
                     ]
                 }, new Button
                 {
@@ -147,7 +147,7 @@ internal sealed partial class MainView
     {
         if (busy || tables?.Snapshot is not { PageMap: { } pages } snapshot || (uint)index >= (uint)snapshot.Ranges.Length) return;
         var range = snapshot.Ranges[index];
-        string query = $"0x{range.Start:X}-0x{range.Start + range.Length - 1:X}";
+        string query = $"0x{range.Start:X}-0x{range.EndInclusive:X}";
         _ = UpdatePagesAsync(() => new PageSelection(pages, search: new PageSearch(snapshot, query)), selection?.Sort);
     }
 

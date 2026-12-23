@@ -48,6 +48,12 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+Check(new PhysicalRange(0x8000, 8192).Frames(4096) == (8UL, 9UL) &&
+    new PhysicalRange(0x8001, 4096).Frames(4096) is null &&
+    new PhysicalRange(ulong.MaxValue - 4095, 4096).EndInclusive == ulong.MaxValue, "物理范围页框边界错误。");
+Check(MemoryUnits.PageCapacity(1, 4096, MemoryUnit.GiB) != "0.00" &&
+    MemoryUnits.PageCapacity((decimal)long.MaxValue * 8, 4096, MemoryUnit.GiB) != "—" &&
+    MemoryUnits.PageCapacity(null, 4096, MemoryUnit.MiB) == "—", "单页或累计重新分配容量精度错误。");
 var holeRanges = new[] { new PhysicalRange(4096, 4096UL), new PhysicalRange(32768, 3 * 4096UL) };
 var holeStarts = new[] { 0, 1 };
 var holeCumulative = new ulong[] { 0, 1 };
@@ -254,6 +260,7 @@ try
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = ["relative"] }.Validate(snapshot));
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
     var (usage, owners, standby) = loaded.CountByState(2);
+    Check(PageDistribution.PrivateCoverage(usage, owners) == (2, 1), "未归属的进程私有页不能分摊给进程。");
     Check(standby is [1, 0, 0, 0, 0, 1, 0, 0], "逐页优先级汇总错误。");
     for (int level = 0; level < 8; level++)
     {
