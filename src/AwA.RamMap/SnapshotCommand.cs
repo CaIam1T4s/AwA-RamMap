@@ -12,21 +12,24 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
             command = new(Cleanup: memory);
             return true;
         }
-        if (args is [var destination] && Path.GetExtension(destination).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+        if (args is [var destination] && IsPath(destination, ".rmp"))
         {
             // RAMMap accepts an output filename as the first positional argument.
             command = new(ExportPath: destination);
             return true;
         }
         if (args is ["--export-rmp", var input, var output] &&
-            Path.GetExtension(input).Equals("." + SnapshotFile.Extension, StringComparison.OrdinalIgnoreCase) &&
-            Path.GetExtension(output).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
+            IsPath(input, "." + SnapshotFile.Extension) && IsPath(output, ".rmp") &&
+            !SamePath(input, output))
         {
             command = new(ExportSourcePath: input, ExportPath: output);
             return true;
         }
         if (args is not [var option, var path] || string.IsNullOrWhiteSpace(path)) return false;
-        string extension = Path.GetExtension(path);
+        string extension;
+        try { extension = Path.GetExtension(path); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) { return false; }
+        if (!IsPath(path, extension)) return false;
         switch (option)
         {
             case "-o":
@@ -47,6 +50,20 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
             default:
                 return false;
         }
+    }
+
+    private static bool IsPath(string? path, string extension)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrEmpty(extension)) return false;
+        try { return Path.GetFullPath(path).Length <= 32767 && Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) { return false; }
+    }
+
+    private static bool SamePath(string first, string second)
+    {
+        try { return string.Equals(Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) { return true; }
     }
 
     private static MemoryCommand? CleanupCommand(string option) => option switch
@@ -100,6 +117,8 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
     {
         try
         {
+            if (!IsPath(sourcePath, "." + SnapshotFile.Extension) || !IsPath(destination, ".rmp") || SamePath(sourcePath, destination))
+                throw new ArgumentException("输入必须是 .awaram，输出必须是不同路径的 .rmp 文件。");
             if (File.Exists(destination)) throw new IOException("目标快照已存在。");
             RamMapExport.Save(destination, SnapshotFile.Open(sourcePath), overwrite: false);
             Console.WriteLine($"已导出 RMP：{destination}");

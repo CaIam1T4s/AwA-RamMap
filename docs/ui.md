@@ -106,7 +106,7 @@ RAMMap 1.62 amd64 实测：私有页和页表页的 `UniqueProcessKey` 均可关
 
 [MainView.UsageHelp.cs](../src/AwA.RamMap/MainView.UsageHelp.cs) 提供内置 Usage 说明，解释各页用途、字段限制、快捷键、快照和清理影响。
 
-[SnapshotCommand.cs](../src/AwA.RamMap/SnapshotCommand.cs) 成功保存、导出和清理会输出统一的中文结果行；错误写入标准错误，退出码分别表示成功、失败、参数错误、缺物理页和未确认清理。兼容 `--save-rmp`、`--export-rmp`、RMP 位置输出文件和 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0`。命令行清理在输入完整 `YES` 前只返回退出码 4，不执行 `MemoryCleanup`。导出和参数解析在离线测试覆盖，清理不执行真实系统操作。
+[SnapshotCommand.cs](../src/AwA.RamMap/SnapshotCommand.cs) 成功保存、导出和清理会输出统一的中文结果行；错误写入标准错误，退出码分别表示成功、失败、参数错误、缺物理页和未确认清理。兼容 `--save-rmp`、`--export-rmp`、RMP 位置输出文件和 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0`。命令行清理在输入完整 `YES` 前只返回退出码 4，不执行 `MemoryCleanup`。`--export-rmp` 要求输入 `.awaram`、输出 `.rmp` 且拒绝同一路径；扩展名比较不区分大小写，选项名称仍保持严格匹配。导出和参数解析在离线测试覆盖，清理不执行真实系统操作。
 
 [MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台执行。「系统工作集」使用 [SetSystemFileCacheSize](https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-setsystemfilecachesize) 清空文件系统缓存工作集，两个大小均为 `(SIZE_T)-1`，标志为 0，不改变缓存限制策略，仅启用 `SeIncreaseQuotaPrivilege`。进程工作集及其余三项使用 Windows 内部接口 `NtSetSystemInformation(SystemMemoryListInformation)` 和 `SeProfileSingleProcessPrivilege`。两条路径均仅在临时令牌上启用已有权限，调用结束即释放。成功后重新采集，失败保留原数据。
 

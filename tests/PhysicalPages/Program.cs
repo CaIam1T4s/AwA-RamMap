@@ -75,8 +75,9 @@ Check(Enumerable.Range(0, 605).Aggregate(-1, (current, _) => SearchCursor.Move(c
     SearchCursor.Move(255, 605, 1) == 256 && SearchCursor.Move(256, 605, -1) == 255 &&
     SearchCursor.Move(604, 605, 1) == 0 && SearchCursor.Move(0, 605, -1) == 604 && SearchCursor.Move(0, 0, 1) == -1,
     "查找跨页、首尾循环导航错误。");
-Check(SnapshotCommand.TryParse(["-o", "sample.RMP"], out var rmpCommand) && rmpCommand.OpenPath == "sample.RMP",
-    "应支持命令行只读导入 RMP。");
+Check(SnapshotCommand.TryParse(["-o", "sample.RMP"], out var rmpCommand) && rmpCommand.OpenPath == "sample.RMP" &&
+    SnapshotCommand.TryParse(["--EXPORT-RMP", "sample.AWARAM", "output.RMP"], out _) == false,
+    "RMP 选项名称或路径扩展名校验错误。");
 Check(SnapshotCommand.TryParse(["-Ew"], out var emptyWorking) && emptyWorking.Cleanup == MemoryCommand.EmptyWorkingSets &&
     SnapshotCommand.TryParse(["-Es"], out var emptySystem) && emptySystem.Cleanup == MemoryCommand.EmptySystemWorkingSet &&
     SnapshotCommand.TryParse(["--export-rmp", "sample.awaram", "sample.rmp"], out var export) &&
@@ -91,6 +92,8 @@ Check(SnapshotCommand.TryParse(["--save", samplePath], out var save) && save == 
     "保存参数解析错误。");
 Check(!SnapshotCommand.TryParse(["--save"], out _) && !SnapshotCommand.TryParse(["--save", "data.rmp"], out _) &&
     !SnapshotCommand.TryParse(["-Ew", "extra"], out _) && !SnapshotCommand.TryParse(["--export-rmp", "a.rmp", "b.rmp"], out _) &&
+    !SnapshotCommand.TryParse(["--export-rmp", "same.awaram", "same.awaram"], out _) &&
+    SnapshotCommand.TryParse(["--export-rmp", "source.AWARAM", "out.RMP"], out _) &&
     !SnapshotCommand.TryParse(["--open", samplePath, "--save", samplePath], out _) &&
     !SnapshotCommand.TryParse(["--unknown", samplePath], out _), "不应接受错误或冲突的参数。");
 
