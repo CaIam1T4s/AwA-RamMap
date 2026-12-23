@@ -88,9 +88,11 @@ RAMMap 1.62 amd64 实测：私有页和页表页的 `UniqueProcessKey` 均可关
 
 [SnapshotTables.Pages.cs](../src/AwA.RamMap/SnapshotTables.Pages.cs) 在后台生成用途 × 状态交叉表。优先级摘要复用 `CountByState()` 同次遍历的逐页统计；缺少属性时退回系统列表计数。累计重新分配来自系统计数，缺失显示「—」。验证时按大小排序后点击任一级，检查跳转后该级页数和「全部备用页」合计。物理页用 Arc `Select` 组合筛选用途、状态、备用优先级及映像类型；不含页面属性的旧快照隐藏后两项。[PageSelection.cs](../src/AwA.RamMap/PageSelection.cs) 在后台按每 512 页记录累计匹配数，1 TiB 的筛选索引最多占 2 MiB，未筛选时不建筛选索引。翻页时二分定位命中块，只创建当前组最多 256 条表格行。物理地址按原始页索引和物理范围分段计算，跳过地址空洞。点击进程行时，按 Arc 提供的原始行号找到筛选后的记录，再映射回快照进程索引。仅匹配该索引的私有页，排除编号相同的文件页。切换用途或点击 PID 按钮解除进程限定，状态条件仍保留。更换数据源后重置筛选，避免 PID 复用导致误关联。保存快照不裁剪原始数据。验证时应检查不连续范围、最后一组、无物理页的旧快照、损坏的压缩块和非管理员权限错误。管理员机器上还需确认用途总量和物理范围一致，刷新后仍可查看新采集的物理页，切换到旧快照后不再显示本机物理页。
 
-[MainView.Colors.cs](../src/AwA.RamMap/MainView.Colors.cs) 通过 Arc `Dialog`、`Select` 和 `ColorPicker` 编辑配色。默认 440px 对话框无法同时容纳 304px 取色器和右侧选项，因此仅覆盖此弹窗最大宽度为 528px，在最小窗口内两侧仍各留 16px。保存时将 8 种状态、17 种用途和 2 项常规指标的 `#RRGGBB` 写入 `HKCU\Software\AwA-RamMap` 下的 `DistributionColorsV1`。读取时校验长度和格式，不合规时使用默认值。验证保存后重启、恢复默认后取消、恢复默认后保存，以及小窗口的选项和按钮可见性。
+[MainView.Colors.cs](../src/AwA.RamMap/MainView.Colors.cs) 通过 Arc `Dialog`、`Select` 和 `ColorPicker` 编辑配色。默认 440px 对话框无法同时容纳 304px 取色器和右侧选项，因此仅覆盖此弹窗最大宽度为 528px，在最小窗口内两侧仍各留 16px。保存时将 8 种状态、16 个内部用途槽位和 2 项常规指标的 `#RRGGBB` 写入 `HKCU\Software\AwA-RamMap` 下的 `DistributionColorsV1`。读取时校验长度和格式，不合规时使用默认值。验证保存后重启、恢复默认后取消、恢复默认后保存，以及小窗口的选项和按钮可见性。
 
-[PageDistribution.cs](../src/AwA.RamMap/PageDistribution.cs) 复用交叉表计数，按选定用途取一行或按选定状态取一列，不重复累加总计行。[MainView.Distribution.cs](../src/AwA.RamMap/MainView.Distribution.cs) 使用 Arc `Select`、`Tooltip` 和小号按钮。Arc `UsageMeter` 仅支持单比例，堆叠图无法压缩到 14px，因此仅色段使用布局节点承载。验证时检查两行分别切换、空分布禁用跳转、悬停数值及「查看页」计数，旧快照无物理页时仍应显示常规概览。
+[PageDistribution.cs](../src/AwA.RamMap/PageDistribution.cs) 复用交叉表计数，按选定用途取一行或按选定状态取一列，不重复累加总计行。[MainView.Distribution.cs](../src/AwA.RamMap/MainView.Distribution.cs) 使用 Arc `Select`、`Tooltip` 和小号按钮。Arc `UsageMeter` 仅支持单比例，堆叠图无法压缩到 14px，因此仅色段使用布局节点承载。界面只显示 RAMMap 定义的 14 个正式用途，保留槽位只用于 RMP 校验。验证时检查两行分别切换、空分布禁用跳转、悬停数值及「查看页」计数，旧快照无物理页时仍应显示常规概览。
+
+使用官方 RAMMap 1.62 amd64 样本核对七页可重建字段：4,145,667 页的状态、用途和交叉计数均为 0 项差异；私有地址、进程归属、页表归属、文件偏移和路径均已输出差异统计。性能历史和工作集不在 RMP 中，因此不纳入数值差异。
 
 [PageSearch.cs](../src/AwA.RamMap/PageSearch.cs) 只读取当前快照。单个物理地址、页框号按物理范围换算索引，不扫描全部页；物理地址区间按范围累计页数换算成半开索引区间；用户虚拟地址和文件偏移按 4 KiB 对齐后比较，池标签比较四字节值。按起始地址降序后点击物理范围行，检查自动填入的闭区间和页数。点击已归属的私有页应在进程页按 PID 精确筛选，不重新采集。名称与路径预先匹配进程及文件对象字典，再按编号筛选。物理页搜索通过回车或按钮提交，避免每次键入都重建全局索引。验证时检查跨物理范围、空洞和页内地址，确保切换状态筛选后仍保留搜索条件。
 

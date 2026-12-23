@@ -520,5 +520,11 @@ foreach (string input in args)
     int pt = summary.PageTables?.Sum() ?? 0;
     Console.WriteLine($"备用：RMP 采样 {data.RmpStandby?.Sum()} 页，逐页 {summary.Standby?.Sum()} 页，累计重新分配 {data.Lists?.Repurposed.Sum(n => (decimal)n)} 页。");
     Check(summary.PrivateByProcess.Sum(states => states?.Sum() ?? 0) + pt == ownersFound, "样本进程归属合计错误。");
+    var usageReport = pages.CountByState(data.Processes.Length).Usage;
+    int useMismatches = data.RmpUseCounts is { Length: 16 } rawUses
+        ? Enumerable.Range(0, 16).Count(use => rawUses[use] != Enumerable.Range(0, 8).Sum(state => usageReport[use, state])) : -1;
+    int crossMismatches = data.RmpPageUseCounts is { Length: 128 } rawCross
+        ? Enumerable.Range(0, 128).Count(i => rawCross[i] != usageReport[i / 8, i % 8]) : -1;
+    Console.WriteLine($"RMP 差异：用途 {useMismatches} 项，交叉计数 {crossMismatches} 项；只比较可由逐页数据重建的字段。");
     Console.WriteLine($"样本：{pages.Count} 页，私有地址 {va}，私有归属 {ownersFound - pt}，页表归属 {pt}，偏移 {offset}，路径 {pathsFound}，池标签 {tagsFound}。");
 }

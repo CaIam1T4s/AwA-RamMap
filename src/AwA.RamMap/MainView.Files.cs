@@ -37,8 +37,9 @@ internal sealed partial class MainView
     {
         Ref = fileTreeHost,
         Style = "flex:1;min-width:0;min-height:0;overflow:auto;",
-        Children = [new Div { Style = "min-width:680px;", Children = [new TreeTable
+        Children = [new Div { Style = "display:flex;flex-direction:column;height:100%;min-width:680px;", Children = [new TreeTable
         {
+            Class = "flex-1 min-h-0 h-full",
             Key = selectedFile,
             Columns = [new("name", "对象 / 状态 / 物理地址", Width: "42%"), new("pages", "页数 / 文件偏移 (B)", true, Width: "33%"),
                 new("size", $"大小 ({tables?.UnitLabel ?? "MiB"}) / 类型", true, Width: "25%")],
@@ -46,6 +47,8 @@ internal sealed partial class MainView
             ExpandedIds = expandedFiles,
             ExpandedIdsChanged = ids => _ = ExpandFilesAsync(ids),
             Density = TreeTableDensity.Compact,
+            Virtualized = true,
+            VirtualizationThreshold = 0,
             ViewportHeight = fileTreeHeight,
             Striped = true,
             MotionLevelOverride = ArcMotionLevel.Full
