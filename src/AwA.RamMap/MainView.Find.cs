@@ -89,7 +89,9 @@ internal sealed partial class MainView
             new ArcMenuItem("copy-table", "复制当前表格", OnClick: CopyCurrentTable,
                 IsEnabled: CurrentFindRows().Length > 0),
             new ArcMenuItem("copy-path", "复制完整路径", OnClick: CopySelectedPath,
-                IsEnabled: SelectedPath() is not null)
+                IsEnabled: SelectedPath() is not null),
+            new ArcMenuItem("open-folder", "打开所在文件夹", OnClick: OpenSelectedFolder,
+                IsEnabled: SelectedPath() is { } path && Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\Device\", StringComparison.OrdinalIgnoreCase))
         ],
         Children = [content]
     };
@@ -124,6 +126,24 @@ internal sealed partial class MainView
     private void CopySelectedPath()
     {
         if (SelectedPath() is { } path) CopyText(path);
+    }
+
+    private void OpenSelectedFolder()
+    {
+        if (SelectedPath() is not { } path || !Path.IsPathFullyQualified(path) ||
+            path.StartsWith(@"\\Device\", StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            string target = File.Exists(path) ? $"/select,\"{path}\"" : $"\"{Path.GetDirectoryName(path) ?? path}\"";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe", Arguments = target, UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            notifications.Show($"打开文件夹失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
+        }
     }
 
     private void CopyText(string text)
