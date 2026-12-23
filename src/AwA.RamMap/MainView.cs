@@ -469,6 +469,12 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 grid.SortKey = savedSort.Key;
                 grid.SortDirection = savedSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
             }
+            else if (MemoryPage.DefaultSort(current) is { } defaultSort &&
+                visibleColumns.FirstOrDefault(column => column.Header.StartsWith(defaultSort.Prefix, StringComparison.Ordinal)) is { } column)
+            {
+                grid.DefaultSortKey = column.Key;
+                grid.DefaultSortDirection = defaultSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
+            }
             grid.SortChanged = (key, direction) =>
             {
                 settings.SetTableSort(current.Name, direction == TableSortDirection.None ? null : key,
