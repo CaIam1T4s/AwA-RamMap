@@ -11,7 +11,7 @@ internal sealed partial class MainView
         if (snapshot is null) return new Dialog { Open = false };
         string source = snapshot.Source switch
         {
-            "rammap-rmp" => "RAMMap 1.62 amd64 RMP（离线）",
+            "rammap-rmp" => "RAMMap RMP（离线）",
             "awaram" => "AwA-RamMap 快照（离线）",
             _ => "当前计算机实时采集"
         };
