@@ -96,7 +96,7 @@ internal sealed partial class MainView
     {
         bool canOpen = tables!.Snapshot.PageMap is { HasDetails: true };
         string actual = tables.StandbyPageTotal is long count && count != total ? $" · 逐页 {count:N0} 页" : "";
-        if (canOpen)
+        if (canOpen && !multiSelectTables)
         {
             grid.SelectionMode = TableSelectionMode.Single;
             grid.SelectedIndexChanged = index =>
@@ -324,7 +324,7 @@ internal sealed partial class MainView
             selection = filtered;
             findOrdinal = -1;
             selectedPageOrdinal = -1;
-            tableFindSelected = null;
+            ResetTableSelection();
             pageQuery = filtered.Search?.Query ?? string.Empty;
             SetBatch(0);
             busy = false;
@@ -347,7 +347,7 @@ internal sealed partial class MainView
             viewport.CaptureWidths(GridPage.Name);
             showUsage = value == "usage";
             tableFindOrdinal = -1;
-            tableFindSelected = null;
+            ResetTableSelection();
             settings.Save(window, current.Name);
             Invalidate();
         }

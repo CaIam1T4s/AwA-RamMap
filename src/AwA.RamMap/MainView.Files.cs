@@ -114,7 +114,7 @@ internal sealed partial class MainView
         viewport.CaptureWidths(GridPage.Name);
         current = page;
         tableFindOrdinal = -1;
-        tableFindSelected = null;
+        ResetTableSelection();
         tableFindHits = [];
         tableFindQuery = string.Empty;
         settings.Save(window, current.Name);
@@ -227,7 +227,7 @@ internal sealed partial class MainView
         var files = tables.Snapshot.WorkingSets;
         if (files is null && tables.Rows(MemoryPage.Files).Length == 0) return table;
         bool summary = current == MemoryPage.Files;
-        if (summary)
+        if (summary && !multiSelectTables)
         {
             grid.SelectionMode = TableSelectionMode.Single;
             grid.SelectedIndexChanged = index => { SelectTableRow(index, filteredFiles); OpenFileDetails(index); };

@@ -32,6 +32,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private int tableFindOrdinal = -1;
     private int? tableFindSelected;
     private string? tableFindSelectedId;
+    private bool multiSelectTables;
+    private readonly HashSet<string> selectedTableIds = new(StringComparer.Ordinal);
     private TableSearchHit[] tableFindHits = [];
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -85,7 +87,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private void HandleShortcut(KeyEvent e)
     {
         if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showSnapshotInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
-        if (e.PhysicalKey == PhysicalKey.KeyC && e.Modifiers == KeyModifiers.Control && tableFindSelected is not null)
+        if (e.PhysicalKey == PhysicalKey.KeyC && e.Modifiers == KeyModifiers.Control &&
+            (tableFindSelected is not null || selectedTableIds.Count > 0))
         {
             CopySelectedRow();
             e.PreventDefault();
@@ -238,7 +241,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 pageQuery = string.Empty;
                 findOrdinal = -1;
                 tableFindOrdinal = -1;
-                tableFindSelected = null;
+                ResetTableSelection();
                 tableFindHits = [];
                 selectedPageOrdinal = -1;
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
@@ -450,7 +453,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (processQuery == query) return;
         tableFindOrdinal = -1;
-        tableFindSelected = null;
+        ResetTableSelection();
         processQuery = query;
         filteredProcesses = tables?.FilterProcesses(query);
         tableFindHits = TableSearch.Find(filteredProcesses ?? [], query, EffectiveTableSort());
@@ -513,7 +516,22 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         grid.OnReady = ready => currentTable = ready;
         if (current != MemoryPage.Pages)
         {
-            grid.SelectedIndexChanged = index => SelectTableRow(index, gridRows);
+            if (multiSelectTables)
+            {
+                grid.SelectionMode = TableSelectionMode.Multiple;
+                grid.SelectedIds = [.. selectedTableIds];
+                grid.SelectedIdsChanged = ids =>
+                {
+                    selectedTableIds.Clear();
+                    foreach (string id in ids) selectedTableIds.Add(id);
+                    Invalidate();
+                };
+            }
+            else
+            {
+                grid.SelectionMode = TableSelectionMode.Single;
+                grid.SelectedIndexChanged = index => SelectTableRow(index, gridRows);
+            }
             var page = GridPage;
             grid.SortDirection = TableSortDirection.None;
             if (EffectiveTableSort() is { } sort)
@@ -529,7 +547,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 settings.SetTableSort(page.Name, direction == TableSortDirection.None ? "" : key,
                     direction == TableSortDirection.Descending);
                 tableFindOrdinal = -1;
-                tableFindSelected = null;
+                ResetTableSelection();
                 settings.Save(window, current.Name);
                 Invalidate();
             };
@@ -542,14 +560,20 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
         if (current == MemoryPage.Pool)
         {
-            grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.PoolRows); OpenPoolPages(index); };
+            if (!multiSelectTables)
+            {
+                grid.SelectionMode = TableSelectionMode.Single;
+                grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.PoolRows); OpenPoolPages(index); };
+            }
         }
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {
-            grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { SelectTableRow(index, filteredProcesses ?? []); OpenProcessPages(index); };
-            grid.OnRowActivated = (_, index) => OpenProcessPages(index);
+            if (!multiSelectTables)
+            {
+                grid.SelectionMode = TableSelectionMode.Single;
+                grid.SelectedIndexChanged = index => { SelectTableRow(index, filteredProcesses ?? []); OpenProcessPages(index); };
+                grid.OnRowActivated = (_, index) => OpenProcessPages(index);
+            }
         }
         var table = new Div
         {
@@ -560,8 +584,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Pages) return PageContent(table);
         if (current == MemoryPage.Ranges && snapshot.PageMap is not null)
         {
-            grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.Rows(MemoryPage.Ranges)); OpenRangePages(index); };
+            if (!multiSelectTables)
+            {
+                grid.SelectionMode = TableSelectionMode.Single;
+                grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.Rows(MemoryPage.Ranges)); OpenRangePages(index); };
+            }
         }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);

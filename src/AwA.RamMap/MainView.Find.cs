@@ -43,7 +43,7 @@ internal sealed partial class MainView
         if (tableFindQuery == query) return;
         tableFindQuery = query;
         tableFindOrdinal = -1;
-        tableFindSelected = null;
+        ResetTableSelection();
         tableFindHits = TableSearch.Find(CurrentFindRows(), query, EffectiveTableSort());
         Invalidate();
     }
@@ -85,8 +85,10 @@ internal sealed partial class MainView
     {
         Items =
         [
+            new ArcMenuItem("copy-selected", "复制选中行", OnClick: CopySelectedRows,
+                IsEnabled: SelectedTableRows().Count > 0),
             new ArcMenuItem("copy-row", "复制当前行", "Ctrl+C", OnClick: CopySelectedRow,
-                IsEnabled: SelectedTableRow() is not null),
+                IsEnabled: SelectedTableRows().Count == 0 && SelectedTableRow() is not null),
             new ArcMenuItem("copy-table", "复制当前表格", OnClick: CopyCurrentTable,
                 IsEnabled: CurrentFindRows().Length > 0),
             new ArcMenuItem("copy-path", "复制完整路径", OnClick: CopySelectedPath,
@@ -96,6 +98,20 @@ internal sealed partial class MainView
         ],
         Children = [content]
     };
+
+    private void ResetTableSelection()
+    {
+        tableFindSelected = null;
+        tableFindSelectedId = null;
+        selectedTableIds.Clear();
+    }
+
+    private IReadOnlyList<TableRow> SelectedTableRows()
+    {
+        var rows = CurrentFindRows();
+        if (selectedTableIds.Count == 0) return [];
+        return [.. rows.Where(row => selectedTableIds.Contains(row.Id))];
+    }
 
     private void SelectTableRow(int index, IReadOnlyList<TableRow> rows)
     {
@@ -126,12 +142,25 @@ internal sealed partial class MainView
     private string? SelectedPath() => SelectedTableRow()?.Cells.GetValueOrDefault("完整路径")
         ?? (current.IsFilePage ? selectedFile : null);
 
+    private string FormatRows(IEnumerable<TableRow> rows)
+    {
+        var columns = settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit));
+        return string.Join(Environment.NewLine, rows.Select(row =>
+            string.Join("\t", columns.Select(column => row.Cells.GetValueOrDefault(column.Key, "")))));
+    }
+
+    private void CopySelectedRows()
+    {
+        var rows = SelectedTableRows();
+        if (rows.Count > 0) CopyText(FormatRows(rows));
+    }
+
     private void CopySelectedRow()
     {
+        if (SelectedTableRows().Count > 0) { CopySelectedRows(); return; }
         var row = SelectedTableRow();
         if (row is null) return;
-        var columns = settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit));
-        CopyText(string.Join("\t", columns.Select(column => row.Cells.GetValueOrDefault(column.Key, ""))));
+        CopyText(FormatRows([row]));
     }
 
     private void CopyCurrentTable()
@@ -199,6 +228,24 @@ internal sealed partial class MainView
                     ValueChanged = SetTableFindQuery,
                     OnSubmit = _ => NavigateTableFind(1)
                 }]
+            });
+        }
+        if (multiSelectTables)
+        {
+            children.Add(new Button
+            {
+                Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
+                Children = ["退出多选"], OnClick = _ => { multiSelectTables = false; ResetTableSelection(); Invalidate(); }
+            });
+            if (selectedTableIds.Count > 0)
+                children.Add(new Badge { Children = [$"已选 {selectedTableIds.Count} 行"] });
+        }
+        else if (current != MemoryPage.Pages)
+        {
+            children.Add(new Button
+            {
+                Size = ControlSize.Small, Variant = ButtonVariant.Ghost,
+                Children = ["多选"], OnClick = _ => { multiSelectTables = true; ResetTableSelection(); Invalidate(); }
             });
         }
         if (query.Length > 0)

@@ -63,7 +63,7 @@ internal sealed partial class MainView
                                     if (page == GridPage)
                                     {
                                         tableFindOrdinal = -1;
-                                        tableFindSelected = null;
+                                        ResetTableSelection();
                                         viewport.Detach();
                                     }
                                     settings.Save(window, current.Name);
