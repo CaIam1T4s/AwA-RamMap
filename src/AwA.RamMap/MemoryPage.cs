@@ -30,7 +30,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 144), ("备用占比 (%)", 146), ("备用页数", 140), ("累计重新分配页数", 206),
-        ("累计重新分配 (MiB)", 208));
+        ("累计重新分配 (MiB)", 208), ("逐页备用页数", 154));
     public static readonly MemoryPage Pages = new("物理页",
         ("物理地址", 179), ("页框号", 114), ("用途", 123), ("状态", 122),
         ("备用优先级", 142), ("进程", 174), ("PID", 96), ("会话", 96), ("文件对象编号", 158), ("映像", 98), ("Private", 100),
@@ -40,7 +40,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         ("修改未写回", 154), ("转换中", 124), ("已清零", 124), ("空闲", 124), ("损坏", 116));
     public static readonly MemoryPage Ranges = new("物理范围",
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130),
-        ("起始页框号", 148), ("结束页框号（含）", 184));
+        ("起始页框号", 148), ("结束页框号（含）", 184), ("结束地址（不含）", 206));
     public static readonly MemoryPage Files = new("文件摘要",
         ("文件名", 208), ("唯一物理页 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
         ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("文件对象数", 134),
@@ -84,6 +84,8 @@ internal sealed partial class SnapshotTables
     public string PageSize(int? pages) => MemoryUnits.Pages(pages, Unit);
     public (int Total, int Assigned)? PrivateCoverage { get; private set; }
     public long? StandbyTotal { get; private set; }
+    public long? StandbyPageTotal { get; private set; }
+    public decimal RangeBytes { get; private set; }
     public decimal? RepurposedTotal { get; private set; }
     public TableRow[] PoolRows { get; private set; } = [];
     public Dictionary<string, PoolAllocation[]> PoolDetails { get; } = new(StringComparer.Ordinal);
@@ -131,7 +133,8 @@ internal sealed partial class SnapshotTables
             tables.PrivateCoverage = PageDistribution.PrivateCoverage(summary.Usage, summary.PrivateByProcess);
         }
         // 实时列表与逐页查询时间不同；优先用可跳转到的实际页面统计。
-        if ((counts?.Standby ?? snapshot.Lists?.Standby) is { } standby)
+        tables.StandbyPageTotal = counts?.Standby?.Sum();
+        if ((snapshot.RmpStandby ?? counts?.Standby ?? snapshot.Lists?.Standby) is { } standby)
         {
             long total = standby.Sum();
             tables.StandbyTotal = total;
@@ -139,7 +142,8 @@ internal sealed partial class SnapshotTables
                 MemoryPage.Priority.Row(index.ToString(), index.ToString(), MemoryUnits.PageCapacity(pages, m.PageSize, unit),
                     total == 0 ? "—" : (100d * pages / total).ToString("0.00"), pages.ToString("N0"),
                     snapshot.Lists?.Repurposed[index].ToString("N0") ?? "—",
-                    MemoryUnits.PageCapacity(snapshot.Lists?.Repurposed[index], m.PageSize, unit)))];
+                    MemoryUnits.PageCapacity(snapshot.Lists?.Repurposed[index], m.PageSize, unit),
+                    counts?.Standby?[index].ToString("N0") ?? "—"))];
         }
         string processSize(long bytes) => snapshot.ImportedFromRamMap ? "—" : tables.Size(bytes);
         tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
@@ -155,11 +159,13 @@ internal sealed partial class SnapshotTables
         })];
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
         {
+            tables.RangeBytes += range.Length;
             var frames = range.Frames((ulong)m.PageSize);
             return MemoryPage.Ranges.Row(range.Start.ToString(), $"0x{range.Start:X16}", $"0x{range.EndInclusive:X16}",
                 MemoryUnits.PreciseBytes(range.Length, unit),
                 frames is { } span ? (span.Last - span.First + 1).ToString("N0") : "—",
-                frames?.First.ToString() ?? "—", frames?.Last.ToString() ?? "—");
+                frames?.First.ToString() ?? "—", frames?.Last.ToString() ?? "—",
+                range.EndInclusive == ulong.MaxValue ? "—" : $"0x{range.EndInclusive + 1:X16}");
         })];
         if (includeFileRows)
         {

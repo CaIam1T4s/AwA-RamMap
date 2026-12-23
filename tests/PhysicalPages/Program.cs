@@ -386,6 +386,14 @@ static void TestRamMap()
         }
         var unused = PageDistribution.Rows(new PhysicalPageMap([0x00, 0x11], null).CountByState(0).Usage).First();
         Check(unused.Name == "未使用" && unused.States is [1, 1, 0, ..], "Zero/Free 应为未分配行的独立状态。");
+        Check(data.RmpStandby is null, "未写入列表头的旧 RMP 应回退到逐页计数。");
+        var sampled = data with { RmpStandby = [1, 0, 0, 0, 0, 0, 0, 0] };
+        SnapshotFile.Save(converted, sampled);
+        RamMapExport.Save(exported, SnapshotFile.Open(converted));
+        var sampledAgain = SnapshotFile.Open(exported);
+        Check(sampledAgain.RmpStandby is [1, 0, 0, 0, 0, 0, 0, 0] && sampledAgain.Lists!.Standby[4] == 1,
+            "RMP 头部优先级采样与逐页备用统计不可互相覆盖。");
+        Reject(() => SnapshotFile.Save(converted, data with { RmpStandby = [0, 0, 0, 0, 0, 0, 0, 3] }));
         var poolInfo = new byte[32];
         BinaryPrimitives.WriteUInt32LittleEndian(poolInfo, 1);
         BinaryPrimitives.WriteUInt64LittleEndian(poolInfo.AsSpan(8), 0x8001);
@@ -488,6 +496,7 @@ foreach (string input in args)
     }
     var summary = pages.CountByState(data.Processes.Length);
     int pt = summary.PageTables?.Sum() ?? 0;
+    Console.WriteLine($"备用：RMP 采样 {data.RmpStandby?.Sum()} 页，逐页 {summary.Standby?.Sum()} 页，累计重新分配 {data.Lists?.Repurposed.Sum(n => (decimal)n)} 页。");
     Check(summary.PrivateByProcess.Sum(states => states?.Sum() ?? 0) + pt == ownersFound, "样本进程归属合计错误。");
     Console.WriteLine($"样本：{pages.Count} 页，私有地址 {va}，私有归属 {ownersFound - pt}，页表归属 {pt}，偏移 {offset}，路径 {pathsFound}，池标签 {tagsFound}。");
 }

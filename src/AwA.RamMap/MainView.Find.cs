@@ -116,6 +116,8 @@ internal sealed partial class MainView
                 });
             }
         }
+        if (current == MemoryPage.Ranges && query.Length == 0 && tables is { RangeBytes: > 0 })
+            children.Add(new Div { Children = [$"物理范围合计 {MemoryUnits.PreciseBytes(tables.RangeBytes, tables.Unit)} {tables.UnitLabel}"] });
         if (current == MemoryPage.Processes && query.Length == 0 && tables?.PrivateCoverage is { } coverage)
         {
             children.Add(new Div

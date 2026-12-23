@@ -29,6 +29,7 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
     public FileWorkingSets? WorkingSets { get; init; }
     public bool ImportedFromRamMap { get; init; }
     public long[]? RmpUseCounts { get; init; }
+    public long[]? RmpStandby { get; init; }
     public long[]? RmpPageUseCounts { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public PhysicalPageMap? PageMap { get; init; }

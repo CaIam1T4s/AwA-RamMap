@@ -22,6 +22,7 @@ internal static class RamMapExport
         var processPfns = BuildProcessPfns(pages, snapshot.Processes.Length);
 
         var states = new long[8];
+        var standby = new long[8];
         var uses = new long[16];
         var cross = new long[128];
         for (int i = 0; i < pages.Count; i++)
@@ -29,6 +30,7 @@ internal static class RamMapExport
             int state = PhysicalPages.State(pages.Flags[i]);
             int use = PhysicalPages.Use(pages.Flags[i]);
             states[state]++;
+            if (pages.Priority(i) is int level) standby[level]++;
             uses[use]++;
             cross[use * 8 + state]++;
         }
@@ -50,7 +52,7 @@ internal static class RamMapExport
                 writer.WriteElementString("UseCounts", Hex(uses));
                 writer.WriteElementString("PageUseCounts", Hex(cross));
                 writer.WriteStartElement("PfnDatabase");
-                WriteDatabase(writer, snapshot, pages, processKeys);
+                WriteDatabase(writer, snapshot, pages, processKeys, states, snapshot.RmpStandby ?? snapshot.Lists?.Standby ?? standby);
                 writer.WriteEndElement();
                 writer.WriteEndElement();
                 writer.Flush();
@@ -103,13 +105,18 @@ internal static class RamMapExport
     }
 
     private static void WriteDatabase(XmlWriter writer, MemorySnapshot snapshot, PhysicalPageMap pages,
-        Dictionary<int, ulong> processKeys)
+        Dictionary<int, ulong> processKeys, long[] states, long[] standby)
     {
         var header = new ulong[24];
         header[0] = 0x100000001UL;
         header[1] = (ulong)pages.Count;
-        if (snapshot.Lists is { } lists)
-            for (int i = 0; i < 8; i++) header[15 + i] = checked((ulong)lists.Repurposed[i]);
+        int[] listOrder = [0, 1, 3, 4, 5];
+        for (int i = 0; i < listOrder.Length; i++) header[2 + i] = (ulong)states[listOrder[i]];
+        for (int i = 0; i < 8; i++)
+        {
+            header[7 + i] = checked((ulong)standby[i]);
+            header[15 + i] = checked((ulong)(snapshot.Lists?.Repurposed[i] ?? 0));
+        }
         writer.WriteString(Hex(header));
         var block = new ulong[RecordsPerBlock * 3];
         int count = 0, index = 0;

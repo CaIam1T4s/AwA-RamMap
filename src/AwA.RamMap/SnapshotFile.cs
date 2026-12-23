@@ -201,6 +201,10 @@ internal static class SnapshotFile
                 m.KernelTotal, m.KernelPaged, m.KernelNonpaged }.Any(n => n < 0 || n > long.MaxValue / m.PageSize))
             throw new InvalidDataException("快照的内存计数无效。");
 
+        if (snapshot.RmpStandby is { } levels && (!snapshot.ImportedFromRamMap || levels.Length != 8 ||
+            levels.Any(n => n < 0 || n > m.PhysicalTotal) || levels.Sum(n => (decimal)n) > m.PhysicalTotal))
+            throw new InvalidDataException("RMP 备用优先级计数无效。");
+
         if (snapshot.Lists is { } lists && (lists.Standby is not { Length: 8 } ||
             lists.Repurposed is not { Length: 8 } || lists.Repurposed.Any(n => n < 0) ||
             lists.Standby.Any(n => n < 0 || n > m.PhysicalTotal) || lists.Standby.Sum() > m.PhysicalTotal ||

@@ -94,6 +94,7 @@ internal sealed partial class MainView
     private Node PriorityContent(Table grid, Div table, long total)
     {
         bool canOpen = tables!.Snapshot.PageMap is { HasDetails: true };
+        string actual = tables.StandbyPageTotal is long count && count != total ? $" · 逐页 {count:N0} 页" : "";
         if (canOpen)
         {
             grid.SelectionMode = TableSelectionMode.Single;
@@ -113,7 +114,7 @@ internal sealed partial class MainView
                 {
                     Style = "flex:1;min-width:0;",
                     Children = [
-                        new Div { Children = [$"备用合计 {total:N0} 页 · {MemoryUnits.PageCapacity(total, tables.Snapshot.Memory.PageSize, tables.Unit)} {tables.UnitLabel}"] },
+                        new Div { Children = [$"备用合计 {total:N0} 页 · {MemoryUnits.PageCapacity(total, tables.Snapshot.Memory.PageSize, tables.Unit)} {tables.UnitLabel}{actual}"] },
                         new Div { Class = "text-secondary", Children = [$"累计重新分配 {tables.RepurposedTotal?.ToString("N0") ?? "—"} 页 · {MemoryUnits.PageCapacity(tables.RepurposedTotal, tables.Snapshot.Memory.PageSize, tables.Unit)} {tables.UnitLabel}"] }
                     ]
                 }, new Button

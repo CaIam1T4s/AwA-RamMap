@@ -133,6 +133,9 @@ internal static class RamMapImport
         var buffer = new byte[8192 * RecordSize];
         ReadExactly(HeaderSize);
         if (Word(buffer, 0) != 0x100000001UL || Word(buffer, 1) != (ulong)count) throw Invalid("PfnDatabase 头");
+        // 旧版导出器只写了累计重新分配计数，未填列表头时回退到逐页统计。
+        long[]? sampledStandby = Enumerable.Range(2, 13).Any(i => Word(buffer, i) != 0)
+            ? [.. Enumerable.Range(7, 8).Select(i => checked((long)Word(buffer, i)))] : null;
         long[] repurposed = [.. Enumerable.Range(15, 8).Select(i => checked((long)Word(buffer, i)))];
         var pages = PhysicalPageMap.Create(count);
         if (pool is not null) pages.PoolInfo = pool.Raw;
@@ -181,7 +184,7 @@ internal static class RamMapImport
         var memory = snapshot.Memory;
         memory.PhysicalTotal = count;
         memory.PhysicalAvailable = lists[0] + lists[1] + lists[2];
-        return snapshot with { PageMap = pages, Memory = memory,
+        return snapshot with { PageMap = pages, Memory = memory, RmpStandby = sampledStandby,
             Lists = new(lists[0], lists[1], lists[3], lists[4], lists[5], standby, repurposed) };
 
         void ReadExactly(int length)
