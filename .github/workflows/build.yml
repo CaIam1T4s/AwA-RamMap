@@ -9,8 +9,13 @@ permissions:
 
 jobs:
   windows-x64:
-    name: Windows x64 build and offline regression
-    runs-on: windows-2025
+    name: Windows x64 / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,6 +31,18 @@ jobs:
         run: dotnet run --project tests/PhysicalPages
       - name: Publish Native AOT win-x64
         run: dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
+
+      - name: Verify native live capture and export
+        run: |
+          dotnet run --no-build --project tests/PhysicalPages -- --live `
+            src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/AwA.RamMap.exe live.json
+      - name: Upload aggregate checks only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-${{ matrix.os }}
+          path: live.json
+          retention-days: 7
 
   windows-arm64-probe:
     name: Windows ARM64 compile probe

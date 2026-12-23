@@ -94,6 +94,16 @@ Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可在上述
 dotnet run --project tests/PhysicalPages
 ```
 
+### Windows x64 实时回归
+
+`.github/workflows/build.yml` 在 `windows-2022` 和 `windows-2025` 上执行离线回归、Native AOT 发布及只读实时测试。发布后可在管理员终端复现：
+
+```powershell
+dotnet run --project tests/PhysicalPages -- --live src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/AwA.RamMap.exe live.json
+```
+
+测试调用原生程序 `--save`、`--export-rmp`，验证进程、工作集扫描、物理范围、页数、备用优先级、用途与状态交叉计数及 RMP 回读。无管理员权限、缺失物理页或计数不一致均失败；FileInfo、池记录和系统列表计数随系统策略变化，仅报告可用性。不执行清理、不修改驱动。临时快照在结束时删除，CI 仅保留汇总 JSON 七天；ARM64 仍只编译。
+
 ## 发布 Windows x64 原生程序
 
 另需安装 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。这些工具用于原生链接，项目本身不需要 C++ 代码。

@@ -2,6 +2,12 @@ using AwA.RamMap;
 using System.Buffers.Binary;
 using System.Text;
 
+if (args is ["--live", var nativeExe, var report])
+{
+    Environment.ExitCode = SystemChecks.Live(nativeExe, report);
+    return;
+}
+
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <!-- 只编译数据层，离线回归不需要 UI、管理员权限或第三方测试框架。 -->
   <ItemGroup>
+    <Compile Include="../../src/AwA.RamMap/FileInfoStatus.cs" />
     <Compile Include="../../src/AwA.RamMap/MemorySnapshot.cs;../../src/AwA.RamMap/MemoryCleanup.cs;../../src/AwA.RamMap/MemoryPrivileges.cs;../../src/AwA.RamMap/FileWorkingSets.cs;../../src/AwA.RamMap/FilePageTotals.cs" />
     <Compile Include="../../src/AwA.RamMap/PoolTags.cs;../../src/AwA.RamMap/PhysicalPages.cs;../../src/AwA.RamMap/PhysicalPageMap.cs" />
     <Compile Include="../../src/AwA.RamMap/PageOwners.cs;../../src/AwA.RamMap/PageFileNames.cs" />
