@@ -86,7 +86,7 @@ Debug 和 Release 均要求管理员权限。若使用 `dotnet run` 或 IDE 调�
 
 Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可在上述 `Start-Process` 命令末尾加上 `-ArgumentList '--devtools'`。Release 不引用调试面板。
 
-也可打开 `AwA-RamMap.slnx`。已验证的 SDK 为 `10.0.404`。锁文件包含 SDK 对应的 AOT 工具版本，若其他 SDK 补丁版本导致锁定还原失败，请参阅[依赖维护说明](docs/ui.md#依赖维护)。
+也可打开 `AwA-RamMap.slnx`。请安装 [global.json](global.json) 指定的 .NET SDK `10.0.404`。本机和 CI 均使用该精确版本，以匹配锁文件中的 Native AOT 工具。升级时请参阅[依赖维护说明](docs/ui.md#依赖维护)。
 
 运行物理页离线回归测试（无需管理员权限，不查询本机物理页）：
 
