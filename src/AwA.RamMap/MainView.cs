@@ -147,6 +147,15 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             OnAction = cancellation is null ? null : CancelOperation
         });
         Invalidate();
+        void ReportProgress(string stage, int percent) => dispatcher.Post(() =>
+        {
+            if (!IsMounted) return;
+            notifications.Show(new ToastOptions
+            {
+                Id = progress, Title = $"正在{label} · {stage} {percent}%", DurationMs = 0, Dismissible = false,
+                ActionLabel = cancellation is null ? null : "取消", OnAction = cancellation is null ? null : CancelOperation
+            });
+        });
 
         SnapshotTables? next = null;
         string? source = null;
@@ -188,8 +197,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     var file = await storage!.SaveFileAsync(options);
                     if (file is not null)
                     {
-                        if (rmp) await Task.Run(() => RamMapExport.Save(file.Path, previous));
-                        else await Task.Run(() => SnapshotFile.Save(file.Path, previous));
+                        if (rmp) await Task.Run(() => RamMapExport.Save(file.Path, previous, progress: ReportProgress));
+                        else await Task.Run(() => SnapshotFile.Save(file.Path, previous, progress: ReportProgress));
                         success = $"已{(rmp ? "导出" : "保存")}：{file.Name}";
                     }
                 }
@@ -199,7 +208,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     var path = openPath ?? (await storage!.OpenFileAsync(options))?.Path;
                     if (path is not null)
                     {
-                        next = await RunCancellable(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path), unit: settings.Unit), token);
+                        next = await RunCancellable(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path, ReportProgress), unit: settings.Unit), token);
                         source = Path.GetFileName(path);
                     }
                 }

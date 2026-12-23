@@ -15,12 +15,13 @@ internal static class SnapshotFile
         byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null,
         byte[]? CompressedPoolInfo = null);
 
-    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true)
+    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true, Action<string, int>? progress = null)
     {
         if (!Path.GetExtension(path).Equals("." + Extension, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"请使用 .{Extension} 扩展名。");
 
         Validate(snapshot);
+        progress?.Invoke("准备写入", 0);
         var map = snapshot.PageMap;
         map?.Validate(snapshot);
         var document = new Document("AwA-RamMap", 2, snapshot, PageFilePaths: map?.FilePaths,
@@ -42,11 +43,15 @@ internal static class SnapshotFile
                 {
                     var buffer = new byte[BrotliEncoder.GetMaxCompressedLength(BlockSize)];
                     WriteColumn(writer, buffer, map.Flags);
+                    progress?.Invoke("写入物理页分类", 40);
                     if (map.Details is not null) WriteColumn(writer, buffer, map.Details);
+                    progress?.Invoke("写入物理页属性", map.Locations is null ? 70 : 60);
                     if (map.Locations is not null) WriteColumn(writer, buffer, map.Locations);
+                    progress?.Invoke("写入物理页位置", 90);
                 }
             }
             File.Move(temporary, path, overwrite);
+            progress?.Invoke("完成", 100);
         }
         finally
         {
@@ -54,12 +59,12 @@ internal static class SnapshotFile
         }
     }
 
-    public static MemorySnapshot Open(string path)
+    public static MemorySnapshot Open(string path, Action<string, int>? progress = null)
     {
         using var stream = File.OpenRead(path);
         if (Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
         {
-            var imported = RamMapImport.Open(stream);
+            var imported = RamMapImport.Open(stream, progress);
             Validate(imported);
             imported.PageMap!.Validate(imported);
             return imported;
@@ -69,7 +74,7 @@ internal static class SnapshotFile
         try
         {
             Span<byte> prefix = stackalloc byte[Magic.Length];
-            if (stream.Read(prefix) == prefix.Length && prefix.SequenceEqual(Magic)) return ReadColumns(stream);
+            if (stream.Read(prefix) == prefix.Length && prefix.SequenceEqual(Magic)) return ReadColumns(stream, progress);
             stream.Position = 0;
             if (stream.Length > 16 * 1024 * 1024) throw new InvalidDataException("旧格式快照超过 16 MiB。");
             document = JsonSerializer.Deserialize(stream, SnapshotJsonContext.Default.Document);
@@ -114,7 +119,7 @@ internal static class SnapshotFile
         }
     }
 
-    private static MemorySnapshot ReadColumns(Stream stream)
+    private static MemorySnapshot ReadColumns(Stream stream, Action<string, int>? progress = null)
     {
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         int length = reader.ReadInt32();
@@ -148,6 +153,7 @@ internal static class SnapshotFile
                     if (compressed <= 0 || compressed > buffer.Length) throw new InvalidDataException("快照块长度无效。");
                     stream.ReadExactly(buffer.AsSpan(0, compressed));
                     DecodeBlock(buffer.AsSpan(0, compressed), data.AsSpan(i, Math.Min(size - i, BlockSize)));
+                    progress?.Invoke("解码物理页", (int)Math.Min(99, stream.Position * 100L / Math.Max(1, stream.Length)));
                 }
                 return data;
             }

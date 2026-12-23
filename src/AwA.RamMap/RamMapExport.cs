@@ -11,12 +11,13 @@ internal static class RamMapExport
     private const ulong KeyMask = (1UL << 48) - 1;
     private const int RecordsPerBlock = 8192;
 
-    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true)
+    public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true, Action<string, int>? progress = null)
     {
         if (!Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("请使用 .rmp 扩展名。");
         if (snapshot.PageMap is not { } pages) throw new InvalidDataException("快照不含物理页数据，无法导出 RMP。");
         pages.Validate(snapshot);
+        progress?.Invoke("准备导出", 0);
         var processKeys = snapshot.Processes.Select((process, index) => (Index: index, Key: ProcessKey(process.Id)))
             .ToDictionary(item => item.Index, item => item.Key);
         var processPfns = BuildProcessPfns(pages, snapshot.Processes.Length);
@@ -52,12 +53,13 @@ internal static class RamMapExport
                 writer.WriteElementString("UseCounts", Hex(uses));
                 writer.WriteElementString("PageUseCounts", Hex(cross));
                 writer.WriteStartElement("PfnDatabase");
-                WriteDatabase(writer, snapshot, pages, processKeys, states, snapshot.RmpStandby ?? snapshot.Lists?.Standby ?? standby);
+                WriteDatabase(writer, snapshot, pages, processKeys, states, snapshot.RmpStandby ?? snapshot.Lists?.Standby ?? standby, progress);
                 writer.WriteEndElement();
                 writer.WriteEndElement();
                 writer.Flush();
             }
             File.Move(temporary, path, overwrite);
+            progress?.Invoke("完成", 100);
         }
         finally { File.Delete(temporary); }
     }
@@ -105,7 +107,7 @@ internal static class RamMapExport
     }
 
     private static void WriteDatabase(XmlWriter writer, MemorySnapshot snapshot, PhysicalPageMap pages,
-        Dictionary<int, ulong> processKeys, long[] states, long[] standby)
+        Dictionary<int, ulong> processKeys, long[] states, long[] standby, Action<string, int>? progress)
     {
         var header = new ulong[24];
         header[0] = 0x100000001UL;
@@ -147,6 +149,8 @@ internal static class RamMapExport
                 block[slot] = encoded;
                 block[slot + 1] = frame;
                 block[slot + 2] = reference;
+                if (index % RecordsPerBlock == 0 || index == pages.Count)
+                    progress?.Invoke("编码物理页", (int)Math.Min(99, (long)index * 100 / Math.Max(1, pages.Count)));
                 if (count == RecordsPerBlock)
                 {
                     writer.WriteString(Hex(block));

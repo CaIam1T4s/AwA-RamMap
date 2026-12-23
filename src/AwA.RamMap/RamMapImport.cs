@@ -12,7 +12,7 @@ internal static class RamMapImport
     private const int RecordSize = 24;
     private static InvalidDataException Invalid(string section) => new($"RAMMap 快照中的 {section} 无效或不完整。");
 
-    public static MemorySnapshot Open(FileStream stream)
+    public static MemorySnapshot Open(FileStream stream, Action<string, int>? progress = null)
     {
         if (stream.Length is <= 0 or > MaxFileBytes) throw Invalid("文件长度");
         using var xml = XmlReader.Create(stream, new XmlReaderSettings
@@ -43,7 +43,7 @@ internal static class RamMapImport
                 RmpUseCounts = Words(uses, 16), RmpPageUseCounts = Words(cross, 128) };
             int count = PhysicalPages.ValidateRanges(snapshot);
             if (stream.Length < (HeaderSize + count * (long)RecordSize) * 2) throw Invalid("PfnDatabase 长度");
-            var result = ReadDatabase(xml, snapshot, count, owners, processPfns, paths, pool, states, uses, cross);
+            var result = ReadDatabase(xml, snapshot, count, owners, processPfns, paths, pool, states, uses, cross, progress);
             xml.ReadEndElement();
             if (xml.MoveToContent() != XmlNodeType.None) throw Invalid("尾部");
             return result;
@@ -127,7 +127,7 @@ internal static class RamMapImport
     private static MemorySnapshot ReadDatabase(XmlReader xml, MemorySnapshot snapshot, int count,
         Dictionary<ulong, ushort> owners, Dictionary<int, HashSet<uint>> processPfns,
         Dictionary<ulong, string> paths, PoolTags? pool,
-        byte[] states, byte[] uses, byte[] cross)
+        byte[] states, byte[] uses, byte[] cross, Action<string, int>? progress)
     {
         if (!xml.IsStartElement("PfnDatabase")) throw Invalid("PfnDatabase");
         var buffer = new byte[8192 * RecordSize];
@@ -152,6 +152,7 @@ internal static class RamMapImport
             {
                 int n = Math.Min(8192, length - first);
                 ReadExactly(n * RecordSize);
+                progress?.Invoke("解码物理页", (int)Math.Min(99, (long)index * 100 / Math.Max(1, count)));
                 for (int j = 0; j < n; j++, index++)
                 {
                     ulong frame = Word(buffer, 3 * j);
@@ -170,7 +171,9 @@ internal static class RamMapImport
         }
         if (xml.ReadElementContentAsBinHex(buffer, 0, 1) != 0) throw Invalid("PfnDatabase 尾部");
         Array.Clear(buffer);
+        progress?.Invoke("校验进程 PFN", 99);
         ApplyProcessPfnLists(pages, snapshot.Ranges, processPfns);
+        progress?.Invoke("完成", 100);
         CheckCounts(states, lists);
         CheckCounts(uses, usages);
         CheckCounts(cross, matrix);
