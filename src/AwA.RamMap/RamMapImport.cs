@@ -196,34 +196,46 @@ internal static class RamMapImport
     private static void ApplyProcessPfnLists(PhysicalPageMap pages, PhysicalRange[] ranges,
         Dictionary<int, HashSet<uint>> processPfns)
     {
+        var starts = new int[ranges.Length];
+        var cumulative = new ulong[ranges.Length];
+        int global = 0;
+        ulong compressedStart = 0;
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            starts[i] = global;
+            cumulative[i] = compressedStart;
+            int length = checked((int)(ranges[i].Length / 4096));
+            global += length;
+            compressedStart += (uint)length;
+        }
         foreach (var (processIndex, compressedIndexes) in processPfns)
         {
             foreach (uint compressed in compressedIndexes)
             {
-                int global = ExpandCompressedIndex(ranges, compressed);
-                if ((uint)global >= (uint)pages.Count || PhysicalPages.Use(pages.Flags[global]) != 0)
+                int globalIndex = ExpandCompressedIndex(ranges, starts, cumulative, compressed);
+                if ((uint)globalIndex >= (uint)pages.Count || PhysicalPages.Use(pages.Flags[globalIndex]) != 0)
                     throw Invalid("Process PFNs 用途");
-                int? existing = pages.ProcessIndex(global);
+                int? existing = pages.ProcessIndex(globalIndex);
                 ushort owner = checked((ushort)(processIndex + 1));
                 if (existing is int value && value != processIndex)
                     throw Invalid("Process PFNs 归属冲突");
-                pages.SetProcessOwner(global, owner);
+                pages.SetProcessOwner(globalIndex, owner);
             }
         }
     }
 
-    private static int ExpandCompressedIndex(PhysicalRange[] ranges, uint compressed)
+    internal static int ExpandCompressedIndex(PhysicalRange[] ranges, int[] starts, ulong[] cumulative, uint compressed)
     {
-        ulong remaining = compressed;
-        ulong global = 0;
-        foreach (var range in ranges)
+        int low = 0, high = ranges.Length;
+        while (low < high)
         {
-            ulong pages = range.Length / 4096;
-            if (remaining < pages) return checked((int)(global + remaining));
-            remaining -= pages;
-            global += pages;
+            int mid = (low + high) / 2;
+            ulong end = cumulative[mid] + ranges[mid].Length / 4096;
+            if ((ulong)compressed < end) high = mid;
+            else low = mid + 1;
         }
-        throw Invalid("Process PFNs 页号越界");
+        if (low >= ranges.Length) throw Invalid("Process PFNs 页号越界");
+        return checked(starts[low] + (int)((ulong)compressed - cumulative[low]));
     }
 
     private static void CheckCounts(byte[] raw, long[] counts)

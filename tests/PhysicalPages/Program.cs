@@ -48,6 +48,13 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+var holeRanges = new[] { new PhysicalRange(4096, 4096UL), new PhysicalRange(32768, 3 * 4096UL) };
+var holeStarts = new[] { 0, 1 };
+var holeCumulative = new ulong[] { 0, 1 };
+Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 0) == 0 &&
+    RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 1) == 1 &&
+    RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 3) == 3,
+    "官方压缩 PFN 跨物理空洞展开错误。");
 Check(MemoryUnits.Label(MemoryUnit.MiB) == "MiB" && MemoryUnits.Label(MemoryUnit.GiB) == "GiB" &&
     MemoryUnits.Bytes(1L << 30, MemoryUnit.GiB) == "1.00" && MemoryUnits.Bytes(1L << 30, MemoryUnit.MiB) == "1,024.00" &&
     MemoryUnits.Pages(262144, MemoryUnit.GiB) == "1.00" && MemoryUnits.Pages(null, MemoryUnit.GiB) == "—",
