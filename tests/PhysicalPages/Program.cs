@@ -55,6 +55,8 @@ Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative,
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 1) == 1 &&
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 3) == 3,
     "官方压缩 PFN 跨物理空洞展开错误。");
+Check(PageSort.Compare("—", "0") > 0 && PageSort.Compare("0", "—") < 0 &&
+    PageSort.Compare("", "abc") > 0, "缺失值排序应置后。");
 Check(MemoryUnits.Label(MemoryUnit.MiB) == "MiB" && MemoryUnits.Label(MemoryUnit.GiB) == "GiB" &&
     MemoryUnits.Bytes(1L << 30, MemoryUnit.GiB) == "1.00" && MemoryUnits.Bytes(1L << 30, MemoryUnit.MiB) == "1,024.00" &&
     MemoryUnits.Pages(262144, MemoryUnit.GiB) == "1.00" && MemoryUnits.Pages(null, MemoryUnit.GiB) == "—",
@@ -339,7 +341,8 @@ static void TestRamMap()
         var data = SnapshotFile.Open(path);
         Check(data.ImportedFromRamMap && data.Memory.PhysicalTotal == 2 && data.Memory.PhysicalAvailable == 1 &&
             data.Lists!.Standby[4] == 1 && data.Lists.Repurposed[0] == 789 && data.Processes[0].SessionId is null &&
-            data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 && data.WorkingSets is null,
+            data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 &&
+            data.RmpUseCounts is [1, 1, 0, ..] && data.RmpPageUseCounts is { Length: 128 } && data.WorkingSets is null,
             "RMP 进程、状态或离线数据错误。");
         var poolInfo = new byte[32];
         BinaryPrimitives.WriteUInt32LittleEndian(poolInfo, 1);

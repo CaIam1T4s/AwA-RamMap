@@ -50,6 +50,18 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
         Overview, Processes, Priority, Pages, Ranges, Files, Pool, FileDetails
     ];
     public static MemoryPage? Find(string? name) => All.FirstOrDefault(page => page.Name == name);
+
+    public static (string Prefix, bool Descending)? DefaultSort(MemoryPage page) => page switch
+    {
+        var value when value == Processes => ("工作集", true),
+        var value when value == Priority => ("优先级", false),
+        var value when value == Usage => ("用途", false),
+        var value when value == Ranges => ("起始地址", false),
+        var value when value == Files => ("唯一物理页", true),
+        var value when value == Pool => ("物理容量", true),
+        var value when value == FileDetails => ("映射驻留", true),
+        _ => null
+    };
 }
 
 internal sealed partial class SnapshotTables

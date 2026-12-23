@@ -10,6 +10,9 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
     // 与 Arc 表格共用比较规则，避免页内顺序和跨页顺序不一致。
     internal static int Compare(string a, string b)
     {
+        bool missingA = string.IsNullOrEmpty(a) || a == "—";
+        bool missingB = string.IsNullOrEmpty(b) || b == "—";
+        if (missingA != missingB) return missingA ? 1 : -1;
         if (a.StartsWith("0x", StringComparison.Ordinal) && b.StartsWith("0x", StringComparison.Ordinal))
             return string.CompareOrdinal(a, b);
         bool numericA = decimal.TryParse(a, out var first);
