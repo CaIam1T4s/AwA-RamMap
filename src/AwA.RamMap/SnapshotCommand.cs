@@ -69,10 +69,15 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
             if (Path.GetExtension(path).Equals(".rmp", StringComparison.OrdinalIgnoreCase))
             {
                 RamMapExport.Save(path, data, overwrite: false);
+                Console.WriteLine($"已保存 RMP 快照：{path}");
                 return data.PageError is null ? 0 : 3;
             }
             SnapshotFile.Save(path, data, overwrite: false);
-            if (data.PageError is null) return 0;
+            if (data.PageError is null)
+            {
+                Console.WriteLine($"已保存快照：{path}");
+                return 0;
+            }
             Console.Error.WriteLine($"快照已保存，但未采集物理页：{data.PageError}");
             return 3;
         }
@@ -87,7 +92,7 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
     {
         Console.Error.Write($"将执行 {command}，这会改变整台计算机的内存状态。输入 YES 确认：");
         if (!string.Equals(Console.ReadLine(), "YES", StringComparison.Ordinal)) return 4;
-        try { MemoryCleanup.Execute(command); return 0; }
+        try { MemoryCleanup.Execute(command); Console.WriteLine($"已执行清理：{command}"); return 0; }
         catch (Exception ex) { Console.Error.WriteLine($"清理失败：{ex.Message}"); return 1; }
     }
 
@@ -97,6 +102,7 @@ internal readonly record struct SnapshotCommand(string? OpenPath = null, string?
         {
             if (File.Exists(destination)) throw new IOException("目标快照已存在。");
             RamMapExport.Save(destination, SnapshotFile.Open(sourcePath), overwrite: false);
+            Console.WriteLine($"已导出 RMP：{destination}");
             return 0;
         }
         catch (Exception ex)

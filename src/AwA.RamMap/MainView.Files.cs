@@ -216,7 +216,7 @@ internal sealed partial class MainView
                 {
                     Style = "display:flex;align-items:center;flex-shrink:0;padding:6px 10px;gap:8px;",
                     Children = [
-                        summary ? new Div { Children = [files is null ? "仅物理页" : $"已扫描 {files.ScannedProcesses}/{tables.Snapshot.Processes.Length} 个进程"] }
+                        summary ? new Div { Children = [files is null ? "唯一物理页" : $"唯一物理页 · 已扫描 {files.ScannedProcesses}/{tables.Snapshot.Processes.Length} 个进程"] }
                             : new Button
                             {
                                 Size = ControlSize.Small, Variant = ButtonVariant.Secondary,

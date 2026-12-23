@@ -39,7 +39,7 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Ranges = new("物理范围",
         ("起始地址", 206), ("结束地址（含）", 206), ("大小 (MiB)", 154), ("页数", 130));
     public static readonly MemoryPage Files = new("文件摘要",
-        ("文件名", 208), ("物理合计 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
+        ("文件名", 208), ("唯一物理页 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
         ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
     public static readonly MemoryPage Pool = new("内存池",
         ("Pool Tag", 126), ("分配记录数", 130), ("分配容量 (MiB)", 170), ("已识别物理页", 150), ("物理容量 (MiB)", 170));

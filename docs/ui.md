@@ -92,7 +92,7 @@
 
 ## 文件物理页与映射工作集
 
-[FilePageTotals.cs](../src/AwA.RamMap/FilePageTotals.cs) 按文件对象计数后，将同一路径的对象合并。文件摘要取已解析物理页路径与进程映射路径的并集，物理页和工作集分别统计，不推算缺失值。仅首次进入实时文件页、此后实时刷新或打开快照时构建文件摘要，避免启动时生成大量未使用的表格行。
+[FilePageTotals.cs](../src/AwA.RamMap/FilePageTotals.cs) 按文件对象计数后，将同一路径的对象合并。文件摘要取已解析物理页路径与进程映射路径的并集。唯一物理页统计按 PFN 每页只计一次，映射工作集统计单独保留，同一共享页可能重复计数，不推算缺失值。仅首次进入实时文件页、此后实时刷新或打开快照时构建文件摘要，避免启动时生成大量未使用的表格行。
 
 [MainView.Files.cs](../src/AwA.RamMap/MainView.Files.cs) 使用紧凑的 Arc `TreeTable` 展示选中文件的物理页合计、文件对象、非空页面状态和逐页记录。通过 `ExpandedIdsChanged` 异步筛选唯一对象与状态，按偏移稳定排序；同时仅展开一个状态，配合 `Pagination` 限制树节点数，版本号丢弃过期结果。验证同路径的不同对象、展开后翻页和跨文件快速切换。点击带路径的物理页行时只为当前快照补建文件索引，不重新抓取工作集。两种数据都存在时通过 `SegmentedControl` 切换到进程表。验证时可搜索 `ntdll.dll`，按完整路径区分同名文件，展开对象检查状态页数之和，再切换到映射进程。缺少工作集的快照仍可查看物理页树，缺少路径的旧快照仍可查看已有的进程映射。
 
@@ -104,7 +104,7 @@
 
 [MainView.UsageHelp.cs](../src/AwA.RamMap/MainView.UsageHelp.cs) 提供内置 Usage 说明，解释各页用途、字段限制、快捷键、快照和清理影响。
 
-[SnapshotCommand.cs](../src/AwA.RamMap/SnapshotCommand.cs) 兼容 `--save-rmp`、`--export-rmp`、RMP 位置输出文件和 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0`。命令行清理在输入完整 `YES` 前只返回退出码 4，不执行 `MemoryCleanup`。导出和参数解析在离线测试覆盖，清理不执行真实系统操作。
+[SnapshotCommand.cs](../src/AwA.RamMap/SnapshotCommand.cs) 成功保存、导出和清理会输出统一的中文结果行；错误写入标准错误，退出码分别表示成功、失败、参数错误、缺物理页和未确认清理。兼容 `--save-rmp`、`--export-rmp`、RMP 位置输出文件和 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0`。命令行清理在输入完整 `YES` 前只返回退出码 4，不执行 `MemoryCleanup`。导出和参数解析在离线测试覆盖，清理不执行真实系统操作。
 
 [MainView.Cleanup.cs](../src/AwA.RamMap/MainView.Cleanup.cs) 使用 Arc `Dialog` 做二次确认。实时数据不可用、正在刷新或查看离线快照时禁用清空。确认后由 [MemoryCleanup.cs](../src/AwA.RamMap/MemoryCleanup.cs) 在后台执行。「系统工作集」使用 [SetSystemFileCacheSize](https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-setsystemfilecachesize) 清空文件系统缓存工作集，两个大小均为 `(SIZE_T)-1`，标志为 0，不改变缓存限制策略，仅启用 `SeIncreaseQuotaPrivilege`。进程工作集及其余三项使用 Windows 内部接口 `NtSetSystemInformation(SystemMemoryListInformation)` 和 `SeProfileSingleProcessPrivilege`。两条路径均仅在临时令牌上启用已有权限，调用结束即释放。成功后重新采集，失败保留原数据。
 
