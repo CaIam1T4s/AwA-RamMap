@@ -201,6 +201,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             if (!IsMounted) return;
             if (next is not null)
             {
+                if (!string.Equals(source, snapshotName, StringComparison.OrdinalIgnoreCase)) expandedFileStates.Clear();
                 tables = next;
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;

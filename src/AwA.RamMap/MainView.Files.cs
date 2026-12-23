@@ -14,6 +14,7 @@ internal sealed partial class MainView
     private TreeTableRow[] fileTree = [];
     private bool showFileProcesses;
     private string[] expandedFiles = [];
+    private readonly Dictionary<string, string[]> expandedFileStates = new(StringComparer.OrdinalIgnoreCase);
     private string? fileBranch;
     private PageSelection? branchPages;
     private int fileBatch;
@@ -61,6 +62,7 @@ internal sealed partial class MainView
         if (parts is null || !expanded.Contains("total") || !expanded.Contains($"file-{parts[1]}")) next = null;
         if (next is not null) expanded.Add(next);
         expandedFiles = [.. expanded];
+        if (selectedFile is { } path) expandedFileStates[path] = expandedFiles;
         if (next == fileBranch) { Invalidate(); return; }
         int revision = ++branchRevision;
         fileBranch = next;
@@ -143,7 +145,20 @@ internal sealed partial class MainView
         branchPages = null;
         fileBranch = null;
         fileTree = tables?.TreeFor(selectedFile) ?? [];
-        expandedFiles = fileTree.Length == 0 ? [] : ["total", fileTree[0].Children![0].Id];
+        string[] defaultExpanded = fileTree.Length == 0 ? [] : ["total", fileTree[0].Children![0].Id];
+        if (selectedFile is { } path && expandedFileStates.TryGetValue(path, out var saved))
+        {
+            var valid = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var root in fileTree)
+                foreach (var file in root.Children ?? [])
+                {
+                    valid.Add(file.Id);
+                    foreach (var state in file.Children ?? []) valid.Add(state.Id);
+                }
+            expandedFiles = [.. saved.Where(id => id == "total" || valid.Contains(id))];
+            if (expandedFiles.Length == 0) expandedFiles = defaultExpanded;
+        }
+        else expandedFiles = defaultExpanded;
     }
 
     private async Task ShowPageFileAsync(string path)
