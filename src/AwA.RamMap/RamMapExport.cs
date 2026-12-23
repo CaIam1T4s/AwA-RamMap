@@ -30,7 +30,7 @@ internal static class RamMapExport
         for (int i = 0; i < pages.Count; i++)
         {
             int state = PhysicalPages.State(pages.Flags[i]);
-            int use = pages.Flags[i] & 15;
+            int use = RamMapUse(pages.Flags[i]);
             states[state]++;
             uses[use]++;
             cross[use * 8 + state]++;
@@ -122,8 +122,8 @@ internal static class RamMapExport
             for (ulong frame = range.Start / 4096; frame < end; frame++, index++)
             {
                 byte flags = pages.Flags[index];
-                int use = flags & 15;
-                ulong encoded = flags;
+                int use = RamMapUse(flags);
+                ulong encoded = (ulong)((flags & 0x70) | use);
                 if (PhysicalPages.State(flags) == 2 && pages.Priority(index) is int priority) encoded |= (ulong)priority << 57;
                 ulong reference = 0;
                 if (use == 0)
@@ -165,6 +165,13 @@ internal static class RamMapExport
         }
         return ToBytes(words);
     }
+
+    private static int RamMapUse(byte flags) => PhysicalPages.State(flags) switch
+    {
+        0 => 0, // Zero
+        1 => 1, // Free
+        _ => PhysicalPages.Use(flags)
+    };
 
     private static ulong ProcessKey(int pid) => 0x100000000UL + (uint)pid;
     private static ulong FileKey(int group) => 0x200000000UL + (uint)group;

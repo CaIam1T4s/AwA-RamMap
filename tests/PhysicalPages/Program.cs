@@ -343,6 +343,13 @@ static void TestRamMap()
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
             "RMP 转存丢失来源、路径或偏移。");
+        var zeroFree = data with { PageMap = PhysicalPageMap.Create(2) };
+        zeroFree.PageMap.Set(0, 0x00, 0, 0);
+        zeroFree.PageMap.Set(1, 0x10, 0, 0);
+        RamMapExport.Save(exported, zeroFree);
+        string zeroText = File.ReadAllText(exported);
+        Check(zeroText.Contains("<UseCounts>01000000000000000100000000000000", StringComparison.Ordinal),
+            "Zero/Free 用途编号没有按 RAMMap 格式导出。");
         foreach (string invalid in new[] { xml.Replace("amd64", "x86"), xml.Replace("1.0", "2.0"), xml[..^12],
             xml.Replace(records, records[..^4]), xml.Replace(records, records + "00"),
             xml.Replace(records, records[..16] + hex(2) + records[32..]), xml.Replace(hex(matrix), hex(new ulong[128])),
