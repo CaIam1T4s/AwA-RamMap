@@ -117,8 +117,11 @@ internal static partial class PhysicalPages
         ushort owner = 0;
         switch (Use(flags))
         {
-            case 0:
-                owner = processes.GetValueOrDefault((frame >> 9) & KeyMask);
+            case 0 or 3:
+                // Process Private 和 Page Table 都可携带 UniqueProcessKey，后者的引用不是用户地址。
+                ulong processKey = (frame >> 9) & KeyMask;
+                if (processKey != 0) owner = processes.GetValueOrDefault(processKey);
+                if (Use(flags) == 3) break;
                 // u2 也可能是内核引用或合并页标记，不能直接作为可显示的用户虚拟地址。
                 if (reference < (1UL << 47) && reference % 4096 == 0) pages.SetLocation(index, reference >> 12);
                 break;

@@ -56,19 +56,20 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
         1 => false,
         _ => null
     };
-    public int? ProcessIndex(int index) => HasDetails && PhysicalPages.Use(Flags[index]) == 0 && Owners[index] != 0
+    public int? ProcessIndex(int index) => HasDetails && PhysicalPages.Use(Flags[index]) is 0 or 3 && Owners[index] != 0
         ? Owners[index] - 1 : null;
     public int? FileGroup(int index) => HasDetails && PhysicalPages.Use(Flags[index]) == 1 && Owners[index] != 0
         ? Owners[index] : null;
 
     // 同一次遍历生成用途总表和进程私有页分布。未解析到任何私有页的进程保留 null。
-    public (int[,] Usage, int[]?[] PrivateByProcess, long[]? Standby) CountByState(int processCount)
+    public (int[,] Usage, int[]?[] PrivateByProcess, long[]? Standby, int[]? PageTables) CountByState(int processCount)
     {
         int total = PhysicalPages.Uses.Length;
         int states = PhysicalPages.States.Length;
         var usage = new int[total + 1, states];
         var byProcess = new int[processCount][];
         var standby = HasDetails ? new long[8] : null;
+        int[]? pageTables = null;
         for (int i = 0; i < Count; i++)
         {
             int state = PhysicalPages.State(Flags[i]);
@@ -77,11 +78,16 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
             if (state == 2 && standby is not null) standby[Attributes[i] & 7]++;
             if (ProcessIndex(i) is int index)
             {
+                if (PhysicalPages.Use(Flags[i]) == 3)
+                {
+                    (pageTables ??= new int[processCount])[index]++;
+                    continue;
+                }
                 var counts = byProcess[index] ??= new int[states];
                 counts[state]++;
             }
         }
-        return (usage, byProcess, standby);
+        return (usage, byProcess, standby, pageTables);
     }
 
     public void Set(int index, byte classification, byte attributes, ushort owner)
@@ -122,8 +128,8 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
             int owner = Owners[i];
             if (Attributes[i] > 15 || (PhysicalPages.State(Flags[i]) != 2 && (Attributes[i] & 7) != 0) ||
                 (use != 1 && (Attributes[i] & 8) != 0) ||
-                (use == 0 && owner > snapshot.Processes.Length) || (use == 1 && owner > FilePaths?.Length) ||
-                (use > 1 && owner != 0))
+                (use is 0 or 3 && owner > snapshot.Processes.Length) || (use == 1 && owner > FilePaths?.Length) ||
+                (use is not (0 or 1 or 3) && owner != 0))
                 throw new InvalidDataException("物理页属性或归属索引无效。");
         }
     }

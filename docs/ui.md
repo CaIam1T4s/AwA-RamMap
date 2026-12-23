@@ -57,7 +57,7 @@
 
 [RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面将已清零和空闲页归入未使用（Unused）。解析并校验每个进程的 `PFNs` 列表（四字节页号、去重和范围），官方列表是跳过物理地址空洞的压缩物理范围索引；导入器按 `PhysRanges` 将其展开为本项目全局页索引，并与 `PfnDatabase` 归属交叉校验，冲突或越界即拒绝快照，不做猜测关联。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
 
-[RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；已清零和空闲页按 1.62 实测写入用途 12，状态分别为 0、1；文件对象键是本次导出的临时键，低两位保留给标志；无路径的对象保留关联但不生成路径，同路径不同对象仍有独立编号。进程 `PFNs` 按物理范围拼接后的零基页索引导出，PoolInfo 有原始记录时按原样写入，否则写入空表，不构造逐页内核地址。导出后用 `RamMapImport.Open()` 回读并核对页数、用途/状态计数和进程 PFN 明细。进程 PFN 展开使用范围起点预计算和二分定位，跨物理空洞不会逐范围线性扫描。官方程序能读取此格式，但只有本项目记录过的字段可恢复。保留原始 `UseCounts` 和 `PageUseCounts` 供校验；实时和离线的用途表、总计、分布条及跳转均使用逐页分类。Zero、Free 是未使用行的两个独立状态，Standby 是备用状态，不是用途。
+[RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；已清零和空闲页按 1.62 实测写入用途 12，状态分别为 0、1；文件对象键是本次导出的临时键，低两位保留给标志；无路径的对象保留关联但不生成路径，同路径不同对象仍有独立编号。进程 `PFNs` 只导出活动私有页，按物理范围拼接后的零基页索引编码，PoolInfo 有原始记录时按原样写入，否则写入空表，不构造逐页内核地址。导出后用 `RamMapImport.Open()` 回读并核对页数、用途/状态计数和进程 PFN 明细。进程 PFN 展开使用范围起点预计算和二分定位，跨物理空洞不会逐范围线性扫描。官方程序能读取此格式，但只有本项目记录过的字段可恢复。保留原始 `UseCounts` 和 `PageUseCounts` 供校验；实时和离线的用途表、总计、分布条及跳转均使用逐页分类。Zero、Free 是未使用行的两个独立状态，Standby 是备用状态，不是用途。
 
 [SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 以 `AwA-RamMap` 加版本字节 2 为文件头，随后为小端长度及 `System.Text.Json` 源生成的元数据（最多 64 MiB）、列数和各数据列。文件上限 4 GiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
@@ -67,6 +67,8 @@
 - 物理范围读取 `HKLM\HARDWARE\RESOURCEMAP\System Resources\Physical Memory` 的 `.Translated`，按 x64 资源描述符解析。地址末端包含在范围内。读取失败不影响其他视图。
 
 ## 物理页与用途统计
+
+RAMMap 1.62 amd64 实测：私有页和页表页的 `UniqueProcessKey` 均可关联进程。仅接受非零且唯一匹配的键，页表按所有状态累计，不把其引用解码为用户虚拟地址。点击进程行查看私有页，点击页表单元格查看该进程的页表页；PID 查找同时覆盖两类。验证时对同一 RMP 按 PID 核对 Page Table，未归属页表只计入用途统计，不分摊。
 
 启动、刷新、清理后刷新和返回实时视图均通过 `MemorySnapshot.Capture` 在后台自动查询物理页。[MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 只在查询期间为临时令牌启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`，不另行请求提升。逐页查询失败时显示错误 Toast，并保留本次常规数据，不沿用旧页。打开快照只读取文件，不补采本机物理页。
 

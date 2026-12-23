@@ -39,7 +39,7 @@ internal sealed class PageSelection
         }
         Priority = priority;
         Image = image;
-        Use = processIndex is not null ? 0 : filePath is not null || fileGroup is not null || image is not null ? 1 : use;
+        Use = processIndex is not null ? (use == 3 ? 3 : 0) : filePath is not null || fileGroup is not null || image is not null ? 1 : use;
         State = priority is not null ? 2 : state;
         if (search?.Index is int index)
         {

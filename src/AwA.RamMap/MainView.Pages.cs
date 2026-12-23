@@ -85,7 +85,7 @@ internal sealed partial class MainView
         Style = "display:flex;gap:8px;margin-left:auto;",
         Children = [
             PageFilter(UseOptions, source.Use, use => _ = FilterPagesAsync(use, source.State, priority: source.Priority,
-                image: use == 1 ? source.Image : null)),
+                processIndex: use is 0 or 3 ? source.ProcessIndex : null, image: use == 1 ? source.Image : null)),
             PageFilter(StateOptions, source.State, state => _ = FilterPagesAsync(source.Use, state,
                 source.ProcessIndex, source.FilePath, state == 2 ? source.Priority : null, source.Image))
         ]
@@ -125,14 +125,30 @@ internal sealed partial class MainView
         };
     }
 
-    private void OpenProcessPages(int rowIndex)
+    private TableRow[] ProcessRows(TableRow[] rows) => [.. rows.Select((row, index) =>
+    {
+        const string key = "页表 (MiB)";
+        if (!decimal.TryParse(row.Cells[key], out var size) || size <= 0) return row;
+        return row with { CellNodes = new Dictionary<string, Node>
+        {
+            [key] = new Button
+            {
+                Size = ControlSize.Small, Variant = ButtonVariant.Ghost, Class = "w-full justify-end px-1",
+                Children = [row.Cells[key]], OnClick = e => { e.StopPropagation(); OpenProcessPages(index, 3); }
+            }
+        } };
+    })];
+
+    private void OpenProcessPages(int rowIndex) => OpenProcessPages(rowIndex, 0);
+
+    private void OpenProcessPages(int rowIndex, int use)
     {
         if (busy || tables?.Snapshot.PageMap is not { HasDetails: true } || filteredProcesses is null ||
             (uint)rowIndex >= (uint)filteredProcesses.Length) return;
         // Arc 返回的是当前筛选结果的原始行号，页归属则引用快照中未筛选的进程数组。
         var row = filteredProcesses[rowIndex];
         int owner = Array.IndexOf(tables.Rows(MemoryPage.Processes), row);
-        if (owner >= 0) _ = FilterPagesAsync(0, -1, owner);
+        if (owner >= 0) _ = FilterPagesAsync(use, -1, owner);
     }
 
     private void OpenPoolPages(int index)

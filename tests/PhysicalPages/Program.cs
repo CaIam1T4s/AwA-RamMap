@@ -259,7 +259,8 @@ try
     Check(loaded.FilePath(1) == @"C:\Windows\示例.dll", "文件路径快照往返错误。");
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = ["relative"] }.Validate(snapshot));
     Reject(() => new PhysicalPageMap(map.Flags, map.Details) { FilePaths = [] }.Validate(snapshot));
-    var (usage, owners, standby) = loaded.CountByState(2);
+    var (usage, owners, standby, tableCounts) = loaded.CountByState(2);
+    Check(tableCounts is null, "未记录页表归属时不能补零。");
     Check(PageDistribution.PrivateCoverage(usage, owners) == (2, 1), "未归属的进程私有页不能分摊给进程。");
     Check(standby is [1, 0, 0, 0, 0, 1, 0, 0], "逐页优先级汇总错误。");
     for (int level = 0; level < 8; level++)
@@ -405,6 +406,22 @@ static void TestRamMap()
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
             "RMP 转存丢失来源、路径或偏移。");
+        var mixed = PhysicalPageMap.Create(5);
+        byte[] classes = [0x60, 0x20, 0x63, 0x23, 0x33];
+        for (int i = 0; i < classes.Length; i++)
+            PhysicalPages.Decode(mixed, i, classes[i] | ((i == 4 ? 43UL : 42UL) << 9), 0x123000, new() { [42] = 1 }, []);
+        var byOwner = mixed.CountByState(1);
+        Check(byOwner.PageTables is [2] && byOwner.PrivateByProcess[0]?.Sum() == 2 && mixed.VirtualAddress(2) is null &&
+            mixed.ProcessIndex(4) is null && new PageSelection(mixed, 3, processIndex: 0).Count == 2 &&
+            new PageSelection(mixed, processIndex: 0).Count == 2, "页表和私有页归属应分开统计。");
+        var mixedData = data with { PageMap = mixed, Ranges = [new(4096, 5 * 4096)],
+            Memory = new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 } };
+        SnapshotFile.Save(converted, mixedData);
+        RamMapExport.Save(exported, SnapshotFile.Open(converted));
+        var owned = SnapshotFile.Open(exported);
+        Check(owned.PageMap!.CountByState(1).PageTables is [2] && owned.PageMap.ProcessIndex(1) == 0 &&
+            new PageSelection(owned.PageMap, search: new PageSearch(owned, "pid:9")).Count == 4 &&
+            File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>"), "进程 PFNs 只应列出活动私有页，页表归属通过进程键往返。");
         var objects = PhysicalPageMap.Create(5);
         objects.FilePaths = [@"C:\same.dll", @"C:\same.dll", null];
         objects.Set(0, 0x61, 0, 1);
@@ -469,5 +486,8 @@ foreach (string input in args)
         if (pages.ProcessIndex(i).HasValue) ownersFound++;
         if (pages.FilePath(i) is not null) pathsFound++;
     }
-    Console.WriteLine($"样本：{pages.Count} 页，私有地址 {va}，进程归属 {ownersFound}，偏移 {offset}，路径 {pathsFound}，池标签 {tagsFound}。");
+    var summary = pages.CountByState(data.Processes.Length);
+    int pt = summary.PageTables?.Sum() ?? 0;
+    Check(summary.PrivateByProcess.Sum(states => states?.Sum() ?? 0) + pt == ownersFound, "样本进程归属合计错误。");
+    Console.WriteLine($"样本：{pages.Count} 页，私有地址 {va}，私有归属 {ownersFound - pt}，页表归属 {pt}，偏移 {offset}，路径 {pathsFound}，池标签 {tagsFound}。");
 }

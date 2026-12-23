@@ -435,7 +435,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
         TableColumn[] pageColumns = GridPage.ColumnsFor(settings.Unit);
-        TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
+        TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? ProcessRows(filteredProcesses)
             : current == MemoryPage.Files ? filteredFiles
             : current == MemoryPage.FileDetails ? fileDetails
             : current == MemoryPage.Pool ? PoolSummary(tables)

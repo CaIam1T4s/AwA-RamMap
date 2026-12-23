@@ -81,7 +81,8 @@ internal static class RamMapExport
     {
         var result = Enumerable.Range(0, processCount).Select(_ => new List<uint>()).ToArray();
         for (int i = 0; i < pages.Count; i++)
-            if (pages.ProcessIndex(i) is int owner && (uint)owner < (uint)result.Length)
+            // 官方 Process/PFNs 只列活动私有页，其他状态与页表仍通过逐页进程键关联。
+            if (pages.Flags[i] == 0x60 && pages.ProcessIndex(i) is int owner && (uint)owner < (uint)result.Length)
                 result[owner].Add((uint)i);
         return result;
     }
@@ -122,7 +123,7 @@ internal static class RamMapExport
                 ulong encoded = (ulong)((flags & 0x70) | use);
                 if (PhysicalPages.State(flags) == 2 && pages.Priority(index) is int priority) encoded |= (ulong)priority << 57;
                 ulong reference = 0;
-                if (use == 0)
+                if (use is 0 or 3)
                 {
                     if (pages.ProcessIndex(index) is int owner && processKeys.TryGetValue(owner, out ulong processKey))
                         encoded |= (processKey & KeyMask) << 9;

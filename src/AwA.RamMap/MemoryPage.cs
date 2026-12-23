@@ -24,9 +24,10 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Overview = new("使用统计",
         ("内存指标", 130), ("大小 (MiB)", 130), ("页数", 112));
     public static readonly MemoryPage Processes = new("进程",
-        ("进程名称", 155), ("PID", 84), ("会话 ID", 132), ("工作集 (MiB)", 148), ("私有提交 (MiB)", 162),
-        ("峰值工作集 (MiB)", 182), ("私有物理 (MiB)", 162), ("私有活动 (MiB)", 162), ("私有备用 (MiB)", 162),
-        ("私有已修改 (MiB)", 182), ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
+        ("进程名称", 155), ("会话 ID", 100), ("PID", 84), ("私有活动 (MiB)", 140), ("私有备用 (MiB)", 140),
+        ("私有已修改 (MiB)", 152), ("页表 (MiB)", 128), ("已归属合计 (MiB)", 158), ("工作集 (MiB)", 148),
+        ("私有提交 (MiB)", 162), ("峰值工作集 (MiB)", 182), ("私有物理 (MiB)", 162),
+        ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
     public static readonly MemoryPage Priority = new("优先级摘要",
         ("优先级", 120), ("备用 (MiB)", 144), ("备用占比 (%)", 146), ("备用页数", 140), ("累计重新分配页数", 206),
         ("累计重新分配 (MiB)", 208));
@@ -144,9 +145,12 @@ internal sealed partial class SnapshotTables
         tables.rows[MemoryPage.Processes] = [.. snapshot.Processes.Select((p, index) =>
         {
             var states = counts?.PrivateByProcess[index];
-            return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.Id.ToString(), p.SessionId?.ToString() ?? "—",
-                processSize(p.WorkingSet), processSize(p.PrivateBytes), processSize(p.PeakWorkingSet), tables.PageSize(states?.Sum()),
-                tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(states?[3]), tables.PageSize(states?[4]),
+            int? pageTables = counts?.PageTables?[index];
+            int? assigned = pageTables + (states?.Sum() ?? 0);
+            return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.SessionId?.ToString() ?? "—", p.Id.ToString(),
+                tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(states?[3]),
+                tables.PageSize(pageTables), tables.PageSize(assigned), processSize(p.WorkingSet), processSize(p.PrivateBytes),
+                processSize(p.PeakWorkingSet), tables.PageSize(states?.Sum()), tables.PageSize(states?[4]),
                 tables.PageSize(states?[7]), tables.PageSize(states?[5]));
         })];
         tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
