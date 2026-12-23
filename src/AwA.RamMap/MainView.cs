@@ -579,11 +579,12 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 grid.OnRowActivated = (_, index) => OpenProcessPages(index);
             }
         }
+        // 由页面直接分配剩余高度，不能用随内容自适应的菜单触发层测量表格自身。
         var table = new Div
         {
             Ref = viewport.Container,
             Style = "flex:1;min-width:0;min-height:0;overflow:hidden;",
-            Children = [grid]
+            Children = [TableContext(grid)]
         };
         if (current == MemoryPage.Pages) return PageContent(table);
         if (current == MemoryPage.Ranges && snapshot.PageMap is not null)
@@ -621,7 +622,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 } : new Div(),
                 showUsage && tables.UsageCounts is { } usage ? UsageDistribution(usage) : Distribution(snapshot.Lists, ratio),
                 TableFindToolbar(true),
-                TableContext(table)
+                table
             ]
         };
     }

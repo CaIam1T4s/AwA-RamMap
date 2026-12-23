@@ -15,7 +15,7 @@ internal sealed partial class MainView
         Children = [
             new Div { Class = "text-secondary text-xs", Style = "padding:6px 10px 4px;", Children = [tables?.PoolInfoStatus ?? "未读取 PoolInfo。"] },
             TableFindToolbar(true),
-            TableContext(table)
+            table
         ]
     };
 

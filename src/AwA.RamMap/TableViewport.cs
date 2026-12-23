@@ -20,19 +20,33 @@ internal sealed class TableViewport(UserSettings settings)
 
     public TableColumn[] ColumnsFor(TableColumn[] columns, string page)
     {
-        sourcePage = page;
         var visible = settings.VisibleColumns(page, columns);
-        if (source == visible) return sized!;
-        return [.. visible.Select(column => settings.ColumnWidth(page, column.Key) is int width
-            ? column with { Width = $"{width}px" } : column)];
+        return source == visible && sourcePage == page ? sized! : WithSavedWidths(visible, page);
+    }
+
+    private TableColumn[] WithSavedWidths(TableColumn[] columns, string page)
+    {
+        // 旧设置还保存了自动撑开的末列宽度。以它为下限，仍允许末列填满更宽的窗口。
+        return [.. columns.Select((column, i) => settings.ColumnWidth(page, column.Key) is not int width
+            ? column : i == columns.Length - 1
+                ? column with { MinWidth = Math.Max(width, column.MinWidth ?? 0) }
+                : column with { Width = $"{width}px" })];
     }
 
     public void CaptureWidths(string page)
     {
         if (Container.Current is not { } container || FindHeader(container) is not { } header) return;
         var columns = source;
-        if (columns is null || header.ElementChildren.Count != columns.Length) return;
-        for (int i = 0; i < columns.Length; i++) settings.SetColumnWidth(page, columns[i].Key, header.ElementChildren[i].BoundingRect.Width);
+        if (columns is null || page != sourcePage || sized is null) return;
+        int offset = SelectionColumns(header);
+        if (header.ElementChildren.Count != columns.Length + offset) return;
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var cell = header.ElementChildren[i + offset];
+            if (cell.HasClass("flex-1") || cell.BoundingRect.Width <= 0) continue;
+            int width = (int)Math.Round(cell.BoundingRect.Width);
+            if (sized[i].Width != $"{width}px") settings.SetColumnWidth(page, columns[i].Key, width);
+        }
     }
 
     // 按窗口宽度分配各列，末列吸收余量。避免拖动中间列时前面的 flex 列一起伸缩，
@@ -40,27 +54,33 @@ internal sealed class TableViewport(UserSettings settings)
     private string sourcePage = "";
     private bool FitColumns(TableColumn[] columns, int width, string page)
     {
-        if (source == columns && availableWidth == width) return false;
+        if (source == columns && sourcePage == page && availableWidth == width) return false;
         source = columns;
         sourcePage = page;
         availableWidth = width;
-        sized = [.. columns.Select(column => settings.ColumnWidth(sourcePage, column.Key) is int saved
-            ? column with { Width = $"{saved}px" } : column)];
-        int extra = Math.Max(0, width - (int)columns.Sum(c => c.MinWidth ?? 0));
+        sized = WithSavedWidths(columns, page);
+        int extra = Math.Max(0, width - (int)columns.Sum(c => settings.ColumnWidth(page, c.Key) ?? c.MinWidth ?? 0));
+        int flexible = sized.Count(c => c.Width is null);
         for (int i = 0; i < columns.Length - 1; i++)
         {
             if (settings.ColumnWidth(sourcePage, columns[i].Key) is not null) continue;
-            int initial = (int)(columns[i].MinWidth ?? 0) + extra / columns.Length;
+            int initial = (int)(columns[i].MinWidth ?? 0) + extra / flexible;
             sized[i] = columns[i] with { Width = $"{initial}px" };
         }
         return true;
     }
 
+    // Arc 多选时在数据列前插入一个固定宽度的全选框。
+    private static int SelectionColumns(Element header) =>
+        header.ElementChildren.FirstOrDefault()?.ElementChildren.FirstOrDefault()?.GetAttribute("data-slot") == "arc-table-select-all" ? 1 : 0;
+
     public bool Measure(TableColumn[] columns, string page)
     {
         if (Container.Current is not { } container || FindHeader(container) is not { } header ||
-            header.Parent is not { } strip || header.ElementChildren.Count != columns.Length)
-            return false;
+            header.Parent is not { } strip) return false;
+
+        int offset = SelectionColumns(header);
+        if (header.ElementChildren.Count != columns.Length + offset) return false;
 
         var bounds = container.BoundingRect;
         if (bounds.Width <= Border || bounds.Height <= Border) return false;
@@ -68,21 +88,20 @@ internal sealed class TableViewport(UserSettings settings)
         var body = strip.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-body");
         if (body is null) return false;
         int width = (int)bounds.Width - Border;
-        sourcePage = page;
-        bool changed = FitColumns(columns, width, page);
-        double required = 0;
+        double required = offset == 1 ? header.ElementChildren[0].BoundingRect.Width : 0;
+        bool changed = FitColumns(columns, width - (int)required, page);
         for (int i = 0; i < columns.Length; i++)
         {
-            var cell = header.ElementChildren[i];
+            var cell = header.ElementChildren[i + offset];
             bool flexible = cell.HasClass("flex-1") && cell.GetStyleOverride("width") is null;
-            required += flexible ? columns[i].MinWidth ?? 0 : cell.BoundingRect.Width;
+            required += flexible ? sized![i].MinWidth ?? 0 : cell.BoundingRect.Width;
         }
         // 只让行超宽，让表体自身的纵向滚动条停在可见区域右侧。
         SetMinimum(strip, "0px");
         string? minimum = required > width ? $"{Math.Ceiling(required)}px" : null;
         foreach (var row in body.ElementChildren) SetMinimum(row, minimum);
         BindScroll(header, body);
-        int height = Math.Max(100, (int)(bounds.Height - header.BoundingRect.Height) - Border);
+        int height = Math.Max(1, (int)(bounds.Height - header.BoundingRect.Height) - Border);
         if (height == BodyHeight) return changed;
         BodyHeight = height;
         return true;

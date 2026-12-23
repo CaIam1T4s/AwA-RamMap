@@ -252,7 +252,6 @@ internal sealed partial class MainView
                                 Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
                                 Children = ["返回文件摘要"], OnClick = _ => SwitchPage(MemoryPage.Files)
                             },
-                        summary ? MultiSelectToggle() : new Div(),
                         !summary && selectedFile is { } path && fileTree.Length > 0 ? new Button
                         {
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,
@@ -266,7 +265,7 @@ internal sealed partial class MainView
                     ]
                 },
                 ShowingFileTree ? new Div() : TableFindToolbar(!summary && (showFileProcesses || fileTree.Length == 0)),
-                ShowingFileTree ? FileTree() : TableContext(table),
+                ShowingFileTree ? FileTree() : table,
                 ShowingFileTree && branchPages is { BatchCount: > 1 } branch ? new Div
                 {
                     Style = "display:flex;justify-content:flex-end;align-items:center;flex-shrink:0;gap:8px;padding:6px;",

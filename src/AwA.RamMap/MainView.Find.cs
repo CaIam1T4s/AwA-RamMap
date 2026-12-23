@@ -78,14 +78,11 @@ internal sealed partial class MainView
     private Node TableFindContent(Node table) => new Div
     {
         Style = "display:flex;flex-direction:column;flex:1;min-height:0;",
-        Children = [TableFindToolbar(current != MemoryPage.Processes && current != MemoryPage.Ranges && current != MemoryPage.Priority), TableContext(table)]
+        Children = [TableFindToolbar(current != MemoryPage.Processes && current != MemoryPage.Ranges && current != MemoryPage.Priority), table]
     };
 
-    private Node TableContext(Node content) => new Div
+    private Node TableContext(Node content) => new ContextMenu
     {
-        Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%;",
-        Children = [new ContextMenu
-        {
         Items =
         [
             new ArcMenuItem("copy-selected", "复制选中行", OnClick: CopySelectedRows,
@@ -99,8 +96,7 @@ internal sealed partial class MainView
             new ArcMenuItem("open-folder", "打开所在文件夹", OnClick: OpenSelectedFolder,
                 IsEnabled: SelectedPath() is { } path && Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\Device\", StringComparison.OrdinalIgnoreCase))
         ],
-        Children = [new Div { Style = "display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%;", Children = [content] }]
-        }]
+        Children = [content]
     };
 
     private void ResetTableSelection()

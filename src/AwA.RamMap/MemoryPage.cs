@@ -170,7 +170,7 @@ internal sealed partial class SnapshotTables
                 range.EndInclusive == ulong.MaxValue ? "—" : $"0x{range.EndInclusive + 1:X16}");
         }).ToList();
         ulong totalPages = snapshot.Ranges.Aggregate<PhysicalRange, ulong>(0, (sum, range) => checked(sum + range.Length / (ulong)m.PageSize));
-        rangeRows.Add(MemoryPage.Ranges.Row("total", "总计", "—", "—", MemoryUnits.PreciseBytes(tables.RangeBytes, unit),
+        rangeRows.Add(MemoryPage.Ranges.Row("total", "总计", "—", MemoryUnits.PreciseBytes(tables.RangeBytes, unit),
             totalPages.ToString("N0"), "—", "—", "—"));
         tables.rows[MemoryPage.Ranges] = [.. rangeRows];
         if (includeFileRows)

@@ -408,7 +408,7 @@ internal sealed partial class MainView
                             Children = ["下一个"], OnClick = _ => NavigateFind(1) }
                     ]
                 },
-                TableContext(table),
+                table,
                 count == 0 ? new Div() : new Div
                 {
                     Style = "display:flex;align-items:center;justify-content:flex-end;flex-shrink:0;padding:6px;gap:6px;",
