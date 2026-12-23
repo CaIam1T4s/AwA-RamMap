@@ -450,7 +450,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Key = GridPage.Name,
             Columns = viewport.ColumnsFor(pageColumns, GridPage.Name),
             Rows = gridRows,
-            SelectedIndex = current == MemoryPage.Pages ? null : tableFindSelected,
+            SelectedIndex = tableFindSelected,
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
@@ -489,6 +489,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 settings.Save(window, current.Name);
                 Invalidate();
             };
+        }
+        if (current == MemoryPage.Pages)
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = index => { tableFindSelected = index; Invalidate(); };
         }
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
         if (current == MemoryPage.Pool)

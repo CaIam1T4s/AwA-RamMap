@@ -34,6 +34,7 @@ internal sealed partial class MainView
         if (current == MemoryPage.Processes) return filteredProcesses ?? [];
         if (current == MemoryPage.Files) return filteredFiles;
         if (current == MemoryPage.FileDetails) return showFileProcesses || fileTree.Length == 0 ? fileDetails : [];
+        if (current == MemoryPage.Pages) return pageRows;
         return tables?.Rows(GridPage) ?? [];
     }
 

@@ -37,7 +37,7 @@
 
 窗口快捷键使用 `Root.Input.PreviewKeyDown`，卸载时取消订阅。`F5` 仅刷新实时视图。`Ctrl+F` 在进程、文件摘要、物理页、使用统计、优先级、物理范围及文件进程明细表定位查找框。普通 Arc `Table` 由 `TableSearch` 匹配行标识和单元格文本，沿用当前排序顺序；上一项／下一项、F3/Shift+F3 循环选中匹配行并调用 `Table.ScrollToRow`。进程和文件摘要继续使用各自筛选框，筛选后的行参与导航。文件状态树继续使用 Arc `TreeTable` 的原生展开；按文件路径保存展开节点，切换页签或从物理页反查后恢复，同一进程切换到另一份快照时清除旧节点。
 
-物理页查找按筛选与全局排序后的页序循环；首次查找选中首项，跨 256 行分页时调用 Arc `Pagination` 更新组并用 `Table.ScrollToRow` 滚动。用途 × 状态统计表里的非零合计与状态单元格由 Arc `Button` 承载，点击后按对应用途和状态跳转到物理页。
+物理页查找按筛选与全局排序后的页序循环；首次查找选中首项，跨 256 行分页时调用 Arc `Pagination` 更新组并用 `Table.ScrollToRow` 滚动。用途 × 状态统计表里的非零合计与状态单元格由 Arc `Button` 承载，点击后按对应用途和状态跳转到物理页。物理页表也使用 Arc `ContextMenu`，按当前分页和排序复制已选页的可见列。
 
 离线测试 `SearchCursor` 的跨组边界、首尾循环、空结果和 MiB/GiB 换算。可运行 `dotnet run --project tests/PhysicalPages -- --write-ui-sample <输出.awaram>` 生成 600 页、跨两个不连续物理范围的测试快照。实机以 Win32 消息定向交互验证当前表格查找、高亮、F3 循环、跨组滚动和统计单元格跳转；测试不调用指针移动或全局鼠标输入 API。
 

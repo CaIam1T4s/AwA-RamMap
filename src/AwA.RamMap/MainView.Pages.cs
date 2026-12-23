@@ -323,6 +323,7 @@ internal sealed partial class MainView
             selection = filtered;
             findOrdinal = -1;
             selectedPageOrdinal = -1;
+            tableFindSelected = null;
             pageQuery = filtered.Search?.Query ?? string.Empty;
             SetBatch(0);
             busy = false;
@@ -406,7 +407,7 @@ internal sealed partial class MainView
                             Children = ["下一个"], OnClick = _ => NavigateFind(1) }
                     ]
                 },
-                table,
+                TableContext(table),
                 count == 0 ? new Div() : new Div
                 {
                     Style = "display:flex;align-items:center;justify-content:flex-end;flex-shrink:0;padding:6px;gap:6px;",
