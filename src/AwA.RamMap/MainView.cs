@@ -19,6 +19,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private bool showAbout;
     private bool showSearchHelp;
     private bool showUsageHelp;
+    private bool showFileInfo;
     private bool showColumns;
     private string columnsPageName = MemoryPage.Overview.Name;
     private Table? pageTable;
@@ -80,7 +81,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showColumns || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showColumns || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
@@ -307,6 +308,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     Menu("设置",
                         new ArcMenuItem("columns", "显示列…", OnClick: EditColumns),
                         new ArcMenuItem("colors", "分布图颜色…", OnClick: EditColors),
+                        new ArcMenuItem("file-info", "FileInfo 路径驱动状态…", OnClick: ShowFileInfo),
                         new ArcMenuItem("unit", $"切换到 {MemoryUnits.Label(settings.Unit == MemoryUnit.MiB ? MemoryUnit.GiB : MemoryUnit.MiB)}", IsEnabled: !busy, OnClick: () => { _ = ToggleUnitAsync(); })),
                     Menu("帮助",
                         new ArcMenuItem("usage", "使用说明", OnClick: () => { showUsageHelp = true; Invalidate(); }),
@@ -366,6 +368,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             ColorDialog(),
             SearchHelpDialog(),
             UsageHelpDialog(),
+            FileInfoDialog(),
             AboutDialog(),
             CleanupDialog()
         ]
