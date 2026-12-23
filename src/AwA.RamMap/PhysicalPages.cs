@@ -26,9 +26,11 @@ internal static partial class PhysicalPages
                 range.Length > ulong.MaxValue - range.Start)
                 throw new InvalidDataException("物理范围重叠或未按页对齐。");
             end = range.Start + range.Length;
-            count += range.Length / 4096;
+            ulong pages = range.Length / 4096;
+            if (pages > MaxPages - count) throw new InvalidDataException("逐页采集目前最多支持 1 TiB 内存。");
+            count += pages;
         }
-        if (count > 256 * 1024 * 1024) throw new InvalidDataException("逐页采集目前最多支持 1 TiB 内存。");
+        if (count > MaxPages) throw new InvalidDataException("逐页采集目前最多支持 1 TiB 内存。");
         return (int)count;
     }
 
@@ -36,6 +38,7 @@ internal static partial class PhysicalPages
     private const int HeaderWords = 24;
     private const int IdentityWords = 3;
     private const int BatchSize = 8192;
+    private const ulong MaxPages = 256UL * 1024 * 1024;
 
     private const ulong KeyMask = (1UL << 48) - 1;
 

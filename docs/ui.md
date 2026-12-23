@@ -72,7 +72,7 @@ RAMMap 1.62 amd64 实测：私有页和页表页的 `UniqueProcessKey` 均可关
 
 启动、刷新、清理后刷新和返回实时视图均通过 `MemorySnapshot.Capture` 在后台自动查询物理页。[MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 只在查询期间为临时令牌启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`，不另行请求提升。逐页查询失败时显示错误 Toast，并保留本次常规数据，不沿用旧页。打开快照只读取文件，不补采本机物理页。
 
-[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未使用统计。
+[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后；累计页数在加法前执行 1 TiB 上限检查，拒绝溢出或伪造的超大范围后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未使用统计。
 
 [PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性、2 字节归属索引和 6 字节可选位置列。物理页表另显示可可靠关联的 `Session` 和 `Private` 类型：私有页的会话来自所属进程，文件映射页显示 `Private=否`，内核及未知用途显示「—」。位置列按用途保存 `FILEOFFSET_INFORMATION.Offset`（页单位）、对齐的用户虚拟页号或大池分配的四字节标签。[PoolTags.cs](../src/AwA.RamMap/PoolTags.cs) 只在解码期间按 `SystemBigPoolInformation` 范围匹配，冲突、非打印标签或查询失败则显示未知。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
 

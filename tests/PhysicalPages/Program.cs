@@ -48,6 +48,9 @@ static string?[]? TestFileLog(Dictionary<ulong, ushort> groups)
 }
 
 const string samplePath = @"C:\快照目录\sample file.AWARAM";
+var oversizedSnapshot = new MemorySnapshot(DateTime.UtcNow, new PerformanceInfo { PageSize = 4096, PhysicalTotal = 1 },
+    null, [], [new(0, 256UL * 1024 * 1024 * 4096), new(256UL * 1024 * 1024 * 4096, 4096)], null);
+Reject(() => PhysicalPages.ValidateRanges(oversizedSnapshot));
 Check(new PhysicalRange(0x8000, 8192).Frames(4096) == (8UL, 9UL) &&
     new PhysicalRange(0x8001, 4096).Frames(4096) is null &&
     new PhysicalRange(ulong.MaxValue - 4095, 4096).EndInclusive == ulong.MaxValue, "物理范围页框边界错误。");
