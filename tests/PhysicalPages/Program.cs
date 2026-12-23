@@ -62,6 +62,13 @@ Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative,
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 3) == 3,
     "官方压缩 PFN 跨物理空洞展开错误。");
 Check(PhysicalPages.VisibleUseIndices.SequenceEqual(Enumerable.Range(0, 14)), "RAMMap 保留用途不应出现在筛选和分布控件。");
+var validStates = new long[8];
+var validUses = new long[16];
+var validCross = new long[128];
+validStates[6] = validUses[0] = validCross[6] = 1;
+RamMapExport.ValidateCounts(1, validStates, validUses, validCross);
+validCross[6] = 0;
+Reject(() => RamMapExport.ValidateCounts(1, validStates, validUses, validCross));
 Check(PageSort.Compare("—", "0") > 0 && PageSort.Compare("0", "—") < 0 &&
     PageSort.Compare("", "abc") > 0, "缺失值排序应置后。");
 string[] cells = ["—", "2", "10", "—", "2"];

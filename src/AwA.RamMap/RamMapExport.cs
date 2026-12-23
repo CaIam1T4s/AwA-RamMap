@@ -35,6 +35,7 @@ internal static class RamMapExport
             uses[use]++;
             cross[use * 8 + state]++;
         }
+        ValidateCounts(pages.Count, states, uses, cross);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -62,6 +63,20 @@ internal static class RamMapExport
             progress?.Invoke("完成", 100);
         }
         finally { File.Delete(temporary); }
+    }
+
+    internal static void ValidateCounts(int pageCount, long[] states, long[] uses, long[] cross)
+    {
+        if (pageCount < 0 || states.Length != 8 || uses.Length != 16 || cross.Length != 128 ||
+            states.Any(value => value < 0) || uses.Any(value => value < 0) || cross.Any(value => value < 0) ||
+            states.Sum() != pageCount || uses.Sum() != pageCount)
+            throw new InvalidDataException("RMP 汇总计数与物理页数量不一致。");
+        for (int use = 0; use < 16; use++)
+            if (Enumerable.Range(0, 8).Sum(state => cross[use * 8 + state]) != uses[use])
+                throw new InvalidDataException("RMP 用途交叉计数不一致。");
+        for (int state = 0; state < 8; state++)
+            if (Enumerable.Range(0, 16).Sum(use => cross[use * 8 + state]) != states[state])
+                throw new InvalidDataException("RMP 状态交叉计数不一致。");
     }
 
     private static void WriteProcesses(XmlWriter writer, ProcessMemory[] processes, Dictionary<int, ulong> keys, List<uint>[] pfns)
