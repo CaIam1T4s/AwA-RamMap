@@ -41,8 +41,8 @@ internal sealed partial class MainView
         {
             Class = "flex-1 min-h-0 h-full",
             Key = selectedFile,
-            Columns = [new("name", "对象 / 状态 / 物理地址", Width: "42%"), new("pages", "页数 / 文件偏移 (B)", true, Width: "33%"),
-                new("size", $"大小 ({tables?.UnitLabel ?? "MiB"}) / 类型", true, Width: "25%")],
+            Columns = [new("name", "对象 / 状态 / 物理地址", Width: "60%"), new("pages", "页数 / 文件偏移 (B)", true, Width: "25%"),
+                new("size", $"大小 ({tables?.UnitLabel ?? "MiB"}) / 类型", true, Width: "15%")],
             Rows = fileTree,
             ExpandedIds = expandedFiles,
             ExpandedIdsChanged = ids => _ = ExpandFilesAsync(ids),

@@ -58,13 +58,13 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
 
     public static (string Prefix, bool Descending)? DefaultSort(MemoryPage page) => page switch
     {
-        var value when value == Processes => ("工作集", true),
+        var value when value == Processes => null,
         var value when value == Priority => ("优先级", false),
         var value when value == Usage => ("用途", false),
         var value when value == Ranges => ("起始地址", false),
-        var value when value == Files => ("唯一物理页", true),
+        var value when value == Files => null,
         var value when value == Pool => ("物理容量", true),
-        var value when value == FileDetails => ("映射驻留", true),
+        var value when value == FileDetails => null,
         _ => null
     };
 }
@@ -178,7 +178,7 @@ internal sealed partial class SnapshotTables
             tables.filePages = FilePageTotals.Build(snapshot.PageMap);
             var residents = (snapshot.WorkingSets?.Files ?? []).ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
             var paths = residents.Keys.Union(tables.filePages.Keys, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(path => tables.FilePagesFor(path)?.Total ?? 0);
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
             tables.rows[MemoryPage.Files] = [.. paths.Select(path =>
             {
                 var physical = tables.FilePagesFor(path);
@@ -272,7 +272,8 @@ internal sealed partial class SnapshotTables
         var file = Snapshot.WorkingSets?.Files.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
         if (file is null) return [];
         var names = Snapshot.Processes.ToDictionary(p => p.Id, p => p.Name);
-        return [.. file.Processes.Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),
+        return [.. file.Processes.OrderBy(p => names.GetValueOrDefault(p.ProcessId, "—"), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.ProcessId).Select(p => MemoryPage.FileDetails.Row(p.ProcessId.ToString(),
             names[p.ProcessId], p.ProcessId.ToString(), Size(p.Pages * Snapshot.Memory.PageSize), p.Pages.ToString("N0"),
             p.Views?.ToString("N0") ?? "—", PageSize(p.SharedPages)))];
     }
