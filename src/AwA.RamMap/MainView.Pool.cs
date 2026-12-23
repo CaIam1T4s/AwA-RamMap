@@ -41,8 +41,8 @@ internal sealed partial class MainView
             var item = records[start + i];
             rows[i] = new TableRow((start + i).ToString(), new Dictionary<string, string>
             {
-                ["start"] = $"0x{item.Start:X16}", ["size"] = item.Size.ToString("N0"),
-                ["pool"] = item.NonPaged ? "非分页池" : "分页池"
+                ["start"] = $"0x{item.Start:X16}",
+                ["allocation"] = $"{(item.NonPaged ? "非分页池" : "分页池")} · {item.Size:N0}"
             });
         }
         return new Dialog
@@ -59,7 +59,9 @@ internal sealed partial class MainView
                     {
                         Key = $"{tag}:{allocationPage}", Density = TableDensity.Compact, MaxHeight = 224,
                         StickyHeader = true, ShowFooter = false, Rows = rows,
-                        Columns = [new("start", "起始虚拟地址", Width: "46%"), new("size", "大小 (B)", true, Width: "30%"), new("pool", "类型")]
+                        // Arc 三列起强制 560px 最小宽度，紧凑对话框使用两列，按全量地址顺序分页。
+                        Columns = [new(Header: "起始虚拟地址", Key: "start", Sortable: false, MinWidth: 184),
+                            new(Header: "类型 · 大小 (B)", Key: "allocation", AlignRight: true, Sortable: false, MinWidth: 180)]
                     },
                     new Pagination { Page = allocationPage, TotalPages = (records.Length + batchSize - 1) / batchSize,
                         SiblingCount = 0, PageChanged = page => { allocationPage = page; Invalidate(); } }
