@@ -404,7 +404,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         tableFindSelected = null;
         processQuery = query;
         filteredProcesses = tables?.FilterProcesses(query);
-        tableFindHits = TableSearch.Find(filteredProcesses ?? [], query, settings.TableSort(current.Name));
+        tableFindHits = TableSearch.Find(filteredProcesses ?? [], query, EffectiveTableSort());
         Invalidate();
     }
 
@@ -434,7 +434,6 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
         TableColumn[] pageColumns = GridPage.ColumnsFor(settings.Unit);
-        var visibleColumns = settings.VisibleColumns(GridPage.Name, pageColumns);
         TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
             : current == MemoryPage.Files ? filteredFiles
             : current == MemoryPage.FileDetails ? fileDetails
@@ -464,21 +463,20 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         grid.OnReady = ready => currentTable = ready;
         if (current != MemoryPage.Pages)
         {
-            if (settings.TableSort(current.Name) is { } savedSort && visibleColumns.Any(column => column.Key == savedSort.Key))
+            var page = GridPage;
+            grid.SortDirection = TableSortDirection.None;
+            if (EffectiveTableSort() is { } sort)
             {
-                grid.SortKey = savedSort.Key;
-                grid.SortDirection = savedSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
-            }
-            else if (MemoryPage.DefaultSort(current) is { } defaultSort &&
-                visibleColumns.FirstOrDefault(column => column.Header.StartsWith(defaultSort.Prefix, StringComparison.Ordinal)) is { } column)
-            {
-                grid.DefaultSortKey = column.Key;
-                grid.DefaultSortDirection = defaultSort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
+                grid.SortKey = sort.Key;
+                grid.SortDirection = sort.Descending ? TableSortDirection.Descending : TableSortDirection.Ascending;
+                if (sort.Descending)
+                    grid.Columns = [.. grid.Columns.Select(column => column.Key == sort.Key
+                        ? column with { Comparer = PageSort.CompareForDescending } : column)];
             }
             grid.SortChanged = (key, direction) =>
             {
-                settings.SetTableSort(current.Name, direction == TableSortDirection.None ? null : key,
-                    direction == TableSortDirection.None ? null : direction == TableSortDirection.Descending);
+                settings.SetTableSort(page.Name, direction == TableSortDirection.None ? "" : key,
+                    direction == TableSortDirection.Descending);
                 tableFindOrdinal = -1;
                 tableFindSelected = null;
                 settings.Save(window, current.Name);

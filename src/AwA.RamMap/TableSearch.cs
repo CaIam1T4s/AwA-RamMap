@@ -14,11 +14,10 @@ internal static class TableSearch
         IEnumerable<int> order = Enumerable.Range(0, rows.Count);
         if (sort is { } spec)
         {
-            var comparer = Comparer<string>.Create(PageSort.Compare);
-            var sorted = spec.Descending
-                ? order.OrderByDescending(i => rows[i].Cells.GetValueOrDefault(spec.Key) ?? "", comparer)
-                : order.OrderBy(i => rows[i].Cells.GetValueOrDefault(spec.Key) ?? "", comparer);
-            order = sorted;
+            Func<string, string, int> compare = spec.Descending ? PageSort.CompareForDescending : PageSort.Compare;
+            order = order.Order(Comparer<int>.Create((a, b) => TableValues.CompareForSort(
+                rows[a].Cells.GetValueOrDefault(spec.Key), rows[b].Cells.GetValueOrDefault(spec.Key),
+                a, b, spec.Descending, compare)));
         }
         var hits = new List<TableSearchHit>();
         int display = 0;

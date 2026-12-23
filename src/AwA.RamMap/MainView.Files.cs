@@ -127,7 +127,7 @@ internal sealed partial class MainView
     private void UpdateFileRows()
     {
         filteredFiles = tables?.FileRows(fileQuery) ?? [];
-        tableFindHits = TableSearch.Find(filteredFiles, fileQuery, settings.TableSort(current.Name));
+        tableFindHits = TableSearch.Find(filteredFiles, fileQuery, EffectiveTableSort());
         if (!filteredFiles.Any(row => row.Id == selectedFile))
         {
             if (selectedFile is not null && current == MemoryPage.FileDetails) current = MemoryPage.Files;

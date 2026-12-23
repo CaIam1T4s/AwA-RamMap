@@ -59,11 +59,13 @@ internal sealed partial class MainView
                                 {
                                     settings.SetColumnVisible(page.Name, column.Key, value);
                                     if (!value && settings.TableSort(page.Name)?.Key == column.Key)
-                                    {
                                         settings.SetTableSort(page.Name, null, null);
-                                        if (page == GridPage) currentTable?.Sort(null, TableSortDirection.None);
+                                    if (page == GridPage)
+                                    {
+                                        tableFindOrdinal = -1;
+                                        tableFindSelected = null;
+                                        viewport.Detach();
                                     }
-                                    if (page == GridPage) viewport.Detach();
                                     settings.Save(window, current.Name);
                                     Invalidate();
                                 }

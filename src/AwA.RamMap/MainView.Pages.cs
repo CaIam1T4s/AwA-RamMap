@@ -321,7 +321,15 @@ internal sealed partial class MainView
         Size = ControlSize.Small,
         Options = UsageOptions,
         Value = showUsage ? "usage" : "overview",
-        ValueChanged = value => { viewport.CaptureWidths(GridPage.Name); showUsage = value == "usage"; settings.Save(window, current.Name); Invalidate(); }
+        ValueChanged = value =>
+        {
+            viewport.CaptureWidths(GridPage.Name);
+            showUsage = value == "usage";
+            tableFindOrdinal = -1;
+            tableFindSelected = null;
+            settings.Save(window, current.Name);
+            Invalidate();
+        }
     };
 
     // Arc 导航使用从 1 开始的组号，采集层使用从 0 开始的索引。

@@ -6,6 +6,21 @@ namespace AwA.RamMap;
 
 internal sealed partial class MainView
 {
+    private (string Key, bool Descending)? EffectiveTableSort()
+    {
+        var page = GridPage;
+        var visible = settings.VisibleColumns(page.Name, page.ColumnsFor(settings.Unit));
+        if (settings.TableSort(page.Name) is { } saved)
+        {
+            if (saved.Key.Length == 0) return null; // 用户明确取消排序，区别于尚未设置。
+            if (visible.Any(column => column.Key == saved.Key)) return saved;
+        }
+        if (MemoryPage.DefaultSort(page) is { } fallback &&
+            visible.FirstOrDefault(column => column.Key.StartsWith(fallback.Prefix, StringComparison.Ordinal)) is { } column)
+            return (column.Key, fallback.Descending);
+        return null;
+    }
+
     private string CurrentFindQuery()
     {
         if (current == MemoryPage.Processes) return processQuery;
@@ -28,12 +43,12 @@ internal sealed partial class MainView
         tableFindQuery = query;
         tableFindOrdinal = -1;
         tableFindSelected = null;
-        tableFindHits = TableSearch.Find(CurrentFindRows(), query, settings.TableSort(current.Name));
+        tableFindHits = TableSearch.Find(CurrentFindRows(), query, EffectiveTableSort());
         Invalidate();
     }
 
     private TableSearchHit[] FindTableRows(TableRow[] rows) =>
-        TableSearch.Find(rows, CurrentFindQuery(), settings.TableSort(current.Name));
+        TableSearch.Find(rows, CurrentFindQuery(), EffectiveTableSort());
 
     private void NavigateTableFind(int direction)
     {
@@ -43,7 +58,7 @@ internal sealed partial class MainView
         if (hits.Length == 0) return;
         tableFindOrdinal = SearchCursor.Move(tableFindOrdinal, hits.Length, direction);
         var hit = hits[tableFindOrdinal];
-        var origin = current;
+        var origin = GridPage;
         string query = CurrentFindQuery();
         tableFindSelected = hit.SourceIndex;
         currentTable.SelectedIndex = hit.SourceIndex;
@@ -51,7 +66,7 @@ internal sealed partial class MainView
         if (Root is { Clock: { } clock })
             clock.Schedule(TimeSpan.FromMilliseconds(80), () =>
             {
-                if (!IsMounted || current != origin || CurrentFindQuery() != query ||
+                if (!IsMounted || GridPage != origin || CurrentFindQuery() != query ||
                     tableFindSelected != hit.SourceIndex || currentTable is null) return;
                 currentTable.ScrollToRow(hit.DisplayIndex);
                 Invalidate();

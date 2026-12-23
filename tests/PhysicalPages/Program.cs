@@ -57,6 +57,9 @@ Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative,
     "官方压缩 PFN 跨物理空洞展开错误。");
 Check(PageSort.Compare("—", "0") > 0 && PageSort.Compare("0", "—") < 0 &&
     PageSort.Compare("", "abc") > 0, "缺失值排序应置后。");
+string[] cells = ["—", "2", "10", "—", "2"];
+Check(cells.OrderByDescending(value => value, Comparer<string>.Create(PageSort.CompareForDescending))
+    .SequenceEqual(["10", "2", "2", "—", "—"]), "Arc 降序反转比较结果后占位符仍应置后。");
 Check(MemoryUnits.Label(MemoryUnit.MiB) == "MiB" && MemoryUnits.Label(MemoryUnit.GiB) == "GiB" &&
     MemoryUnits.Bytes(1L << 30, MemoryUnit.GiB) == "1.00" && MemoryUnits.Bytes(1L << 30, MemoryUnit.MiB) == "1,024.00" &&
     MemoryUnits.Pages(262144, MemoryUnit.GiB) == "1.00" && MemoryUnits.Pages(null, MemoryUnit.GiB) == "—",

@@ -7,6 +7,10 @@ internal readonly record struct PageSort(PageField Field, bool Descending)
 {
     public bool ByAddress => Field is PageField.Address or PageField.Frame;
 
+    // Arc 会反转降序比较结果，且只对空字符串内置置后规则；预先反转占位符的次序。
+    internal static int CompareForDescending(string a, string b) =>
+        a == "—" || b == "—" ? Compare(b, a) : Compare(a, b);
+
     // 与 Arc 表格共用比较规则，避免页内顺序和跨页顺序不一致。
     internal static int Compare(string a, string b)
     {
