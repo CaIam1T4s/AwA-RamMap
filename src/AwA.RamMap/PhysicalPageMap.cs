@@ -13,6 +13,7 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
     // 每页额外 48 位，按用途复用。文件偏移和进程用户虚拟地址以页为单位，池页只保留标签。
     public const int LocationBytes = 6;
     public byte[]? Locations { get; init; }
+    public byte[]? PoolInfo { get; set; }
     public static PhysicalPageMap Create(int count) => new(new byte[count], new byte[checked(count * DetailBytes)])
         { Locations = new byte[checked(count * LocationBytes)] };
 
@@ -97,7 +98,8 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
 
     public void Validate(MemorySnapshot snapshot)
     {
-        if (Count != PhysicalPages.ValidateRanges(snapshot) || Details is not null && Details.Length != Count * DetailBytes ||
+        if (PoolInfo is not null && PoolTags.Parse(PoolInfo) is null ||
+            Count != PhysicalPages.ValidateRanges(snapshot) || Details is not null && Details.Length != Count * DetailBytes ||
             Locations is not null && (!HasDetails || Locations.Length != Count * LocationBytes))
             throw new InvalidDataException("物理页数据长度无效。");
         if (FilePaths is { } paths && (!HasDetails || paths.Length is 0 or > ushort.MaxValue ||

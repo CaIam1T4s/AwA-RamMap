@@ -8,7 +8,8 @@ internal sealed class PoolTags
 {
     private readonly record struct Allocation(ulong Start, ulong Size, uint Tag);
     private readonly Allocation[] entries;
-    private PoolTags(Allocation[] entries) => this.entries = entries;
+    public byte[] Raw { get; }
+    private PoolTags(Allocation[] entries, byte[] raw) { this.entries = entries; Raw = raw; }
 
     public static PoolTags? Query()
     {
@@ -53,7 +54,7 @@ internal sealed class PoolTags
                 records[count - 1] = new(last.Start, Math.Max(last.Size, item.Start - last.Start + item.Size), 0);
             else records[count++] = item;
         }
-        return new PoolTags(records.GetRange(0, count).ToArray());
+        return new PoolTags(records.GetRange(0, count).ToArray(), data.ToArray());
     }
 
     public static bool IsPrintable(ulong tag)

@@ -334,11 +334,19 @@ static void TestRamMap()
             data.Lists!.Standby[4] == 1 && data.Lists.Repurposed[0] == 789 && data.Processes[0].SessionId is null &&
             data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 && data.WorkingSets is null,
             "RMP 进程、状态或离线数据错误。");
+        var poolInfo = new byte[32];
+        BinaryPrimitives.WriteUInt32LittleEndian(poolInfo, 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(poolInfo.AsSpan(8), 0x8001);
+        BinaryPrimitives.WriteUInt64LittleEndian(poolInfo.AsSpan(16), 8192);
+        "Test"u8.CopyTo(poolInfo.AsSpan(24));
+        data.PageMap!.PoolInfo = poolInfo;
         SnapshotFile.Save(converted, data);
+        Check(SnapshotFile.Open(converted).PageMap!.PoolInfo!.SequenceEqual(poolInfo), "PoolInfo 快照往返错误。");
         RamMapExport.Save(exported, data);
         var rmp = SnapshotFile.Open(exported);
         Check(rmp.ImportedFromRamMap && rmp.PageMap!.Count == data.PageMap!.Count &&
-            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags) && File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>", StringComparison.Ordinal),
+            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags) && File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>", StringComparison.Ordinal) &&
+            File.ReadAllText(exported).Contains("<PoolInfo>0100000000000000018000000000000000200000000000005465737400000000</PoolInfo>", StringComparison.Ordinal),
             "RMP 导出后导入页数据或进程 PFN 明细错误。");
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,

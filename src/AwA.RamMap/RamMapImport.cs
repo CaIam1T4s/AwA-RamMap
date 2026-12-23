@@ -132,6 +132,7 @@ internal static class RamMapImport
         if (Word(buffer, 0) != 0x100000001UL || Word(buffer, 1) != (ulong)count) throw Invalid("PfnDatabase 头");
         long[] repurposed = [.. Enumerable.Range(15, 8).Select(i => checked((long)Word(buffer, i)))];
         var pages = PhysicalPageMap.Create(count);
+        if (pool is not null) pages.PoolInfo = pool.Raw;
         var files = new Dictionary<ulong, ushort>();
         long[] standby = new long[8];
         long[] lists = new long[8];

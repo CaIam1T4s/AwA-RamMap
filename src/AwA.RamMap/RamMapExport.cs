@@ -48,8 +48,7 @@ internal static class RamMapExport
                 writer.WriteElementString("PhysRanges", Hex(Ranges(snapshot.Ranges)));
                 WriteProcesses(writer, snapshot.Processes, processKeys, processPfns);
                 WriteFiles(writer, pages.FilePaths, fileKeys);
-                // PoolInfo is intentionally empty: page tags were saved, but their original virtual allocation bases were not.
-                writer.WriteElementString("PoolInfo", Hex(new byte[8]));
+                writer.WriteElementString("PoolInfo", Hex(pages.PoolInfo ?? new byte[8]));
                 writer.WriteElementString("ListCounts", Hex(states));
                 writer.WriteElementString("UseCounts", Hex(uses));
                 writer.WriteElementString("PageUseCounts", Hex(cross));

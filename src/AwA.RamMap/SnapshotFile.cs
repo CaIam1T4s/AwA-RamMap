@@ -12,7 +12,8 @@ internal static class SnapshotFile
     private const int BlockSize = 1024 * 1024;
     private static ReadOnlySpan<byte> Magic => "AwA-RamMap\u0002"u8;
     internal sealed record Document(string Format, int Version, MemorySnapshot Snapshot,
-        byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null);
+        byte[]? CompressedPages = null, byte[]? CompressedPageDetails = null, string?[]? PageFilePaths = null,
+        byte[]? CompressedPoolInfo = null);
 
     public static void Save(string path, MemorySnapshot snapshot, bool overwrite = true)
     {
@@ -22,7 +23,8 @@ internal static class SnapshotFile
         Validate(snapshot);
         var map = snapshot.PageMap;
         map?.Validate(snapshot);
-        var document = new Document("AwA-RamMap", 2, snapshot, PageFilePaths: map?.FilePaths);
+        var document = new Document("AwA-RamMap", 2, snapshot, PageFilePaths: map?.FilePaths,
+            CompressedPoolInfo: map?.PoolInfo is { } pool ? CompressBlob(pool) : null);
         byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(document, SnapshotJsonContext.Default.Document);
         if (metadata.Length > MaxMetadata) throw new InvalidDataException("快照元数据超过 64 MiB 上限。");
 
@@ -131,7 +133,8 @@ internal static class SnapshotFile
             var map = new PhysicalPageMap(ReadColumn(count), columns >= 2 ? ReadColumn(count * PhysicalPageMap.DetailBytes) : null)
             {
                 FilePaths = document.PageFilePaths,
-                Locations = columns == 3 ? ReadColumn(count * PhysicalPageMap.LocationBytes) : null
+                Locations = columns == 3 ? ReadColumn(count * PhysicalPageMap.LocationBytes) : null,
+                PoolInfo = document.CompressedPoolInfo is { } pool ? DecompressBlob(pool) : null
             };
             map.Validate(snapshot);
             snapshot = snapshot with { PageMap = map };
@@ -151,6 +154,27 @@ internal static class SnapshotFile
         }
         if (stream.Position != stream.Length) throw new InvalidDataException("快照存在多余数据。");
         return snapshot;
+    }
+
+    private static byte[] CompressBlob(byte[] data)
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new BrotliStream(buffer, CompressionLevel.Fastest)) zip.Write(data);
+        var compressed = buffer.ToArray();
+        var result = new byte[sizeof(int) + compressed.Length];
+        BitConverter.TryWriteBytes(result, data.Length);
+        compressed.CopyTo(result, sizeof(int));
+        return result;
+    }
+
+    private static byte[] DecompressBlob(byte[] blob)
+    {
+        if (blob.Length < sizeof(int)) throw new InvalidDataException("快照中的 PoolInfo 数据无效。");
+        int size = BitConverter.ToInt32(blob, 0);
+        if (size is <= 0 or > 32 * 1024 * 1024) throw new InvalidDataException("快照中的 PoolInfo 长度无效。");
+        var data = new byte[size];
+        DecodeBlock(blob.AsSpan(sizeof(int)), data);
+        return data;
     }
 
     private static byte[] Decompress(byte[] compressed, int size)

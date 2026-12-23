@@ -77,6 +77,7 @@ internal static partial class PhysicalPages
         {
             var processes = ReadProcessOwners(snapshot.Processes);
             var pool = PoolTags.Query();
+            if (pool is not null) pages.PoolInfo = pool.Raw;
             var query = CreateQuery(6, request); // SuperfetchPfnQuery
             int offset = 0;
             foreach (var range in snapshot.Ranges)
