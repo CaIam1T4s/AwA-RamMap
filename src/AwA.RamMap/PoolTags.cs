@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace AwA.RamMap;
 
-// 仅在本次解码期间使用大池分配范围，快照只保留可打印的四字节标签。
-internal sealed record PoolAllocation(ulong Start, ulong Size, uint Tag)
+// 原始分配记录用于展示；重叠区域只在查找索引中合并，不推断其物理页归属。
+internal readonly record struct PoolAllocation(ulong Start, ulong Size, uint Tag, bool NonPaged)
 {
     public string TagText => Tag == 0 ? "—" : new string([(char)(Tag >> 24), (char)(Tag >> 16 & 255), (char)(Tag >> 8 & 255), (char)(Tag & 255)]);
 }
@@ -45,15 +45,17 @@ internal sealed class PoolTags
         if (data.Length < 8 || (data.Length - 8) % 24 != 0 || BinaryPrimitives.ReadUInt32LittleEndian(data) != (data.Length - 8) / 24)
             return null;
         var records = new List<Allocation>();
+        var original = new List<PoolAllocation>();
         for (int i = 8; i < data.Length; i += 24)
         {
             ulong start = BinaryPrimitives.ReadUInt64LittleEndian(data[i..]) & ~1UL;
             ulong size = BinaryPrimitives.ReadUInt64LittleEndian(data[(i + 8)..]);
             uint tag = BinaryPrimitives.ReadUInt32BigEndian(data[(i + 16)..]);
             if (start == 0 || start % 4096 != 0 || size == 0 || size > ulong.MaxValue - start) continue;
-            records.Add(new(start, size, IsPrintable(tag) ? tag : 0));
+            if (!IsPrintable(tag)) tag = 0;
+            original.Add(new(start, size, tag, (data[i] & 1) != 0));
+            records.Add(new(start, size, tag));
         }
-        var original = records.Select(item => new PoolAllocation(item.Start, item.Size, item.Tag)).ToArray();
         records.Sort((a, b) => a.Start.CompareTo(b.Start));
         // 对有重叠的记录不作归属判断，保留其并集以屏蔽后续冲突。
         int count = 0;

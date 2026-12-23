@@ -81,7 +81,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
     private void HandleShortcut(KeyEvent e)
     {
-        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showColumns || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
@@ -94,7 +94,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Refresh();
         else if (e.PhysicalKey == PhysicalKey.KeyF && e.Modifiers == KeyModifiers.Control &&
             (current == MemoryPage.Processes || current == MemoryPage.Files || current == MemoryPage.Pages ||
-             current == MemoryPage.Overview || current == MemoryPage.Priority || current == MemoryPage.Ranges ||
+             current == MemoryPage.Overview || current == MemoryPage.Priority || current == MemoryPage.Ranges || current == MemoryPage.Pool ||
              current == MemoryPage.FileDetails && (showFileProcesses || fileTree.Length == 0)) &&
             searchHost.Current is { } host &&
             FindInput(host) is { } input && input.Focus())
@@ -369,6 +369,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             SearchHelpDialog(),
             UsageHelpDialog(),
             FileInfoDialog(),
+            PoolDialog(),
             AboutDialog(),
             CleanupDialog()
         ]
@@ -437,7 +438,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
             : current == MemoryPage.Files ? filteredFiles
             : current == MemoryPage.FileDetails ? fileDetails
-            : current == MemoryPage.Pool ? tables.PoolRows
+            : current == MemoryPage.Pool ? PoolSummary(tables)
             : current == MemoryPage.Pages ? pageRows
             : current == MemoryPage.Overview && showUsage ? UsageRows() : tables.Rows(GridPage);
         var grid = new Table
@@ -453,6 +454,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             EmptyText = current == MemoryPage.Pages ? PageHint()
                 : current.IsFilePage ? FileEmptyText()
                 : current == MemoryPage.Processes ? "没有匹配的进程。"
+                : current == MemoryPage.Pool ? "当前快照没有可用的大池分配记录。"
                 : current == MemoryPage.Priority ? "Windows 未提供页面优先级计数。"
                 : current == MemoryPage.Ranges && snapshot.RangeError is { } message ? message : "未找到记录。",
             ShowFooter = false,

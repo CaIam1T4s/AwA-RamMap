@@ -169,6 +169,13 @@ BinaryPrimitives.WriteUInt64LittleEndian(poolBytes.AsSpan(16), 8192);
 "Test"u8.CopyTo(poolBytes.AsSpan(24));
 var tags = PoolTags.Parse(poolBytes)!;
 Check(tags.Find(0x9000) == 0x54657374 && tags.Find(0xa000) == 0 && PoolTags.Parse(poolBytes[..31]) is null, "大池边界错误。");
+Check(tags.Allocations is [{ Start: 0x8000, Size: 8192, NonPaged: true, TagText: "Test" }], "非分页池标志或地址错误。");
+byte[] overlapping = [.. poolBytes, .. poolBytes[8..]];
+overlapping[0] = 2;
+BinaryPrimitives.WriteUInt64LittleEndian(overlapping.AsSpan(32), 0x9000);
+var conflict = PoolTags.Parse(overlapping)!;
+Check(conflict.Allocations is [{ NonPaged: true }, { Start: 0x9000, NonPaged: false }] && conflict.Find(0x9000) == 0,
+    "重叠分配须保留两条明细且不能推断物理页归属。");
 var poolMap = PhysicalPageMap.Create(2);
 PhysicalPages.Decode(poolMap, 0, 0x65, 0x9000, [], [], tags);
 PhysicalPages.Decode(poolMap, 1, 0x64, 0xb000, [], [], tags);

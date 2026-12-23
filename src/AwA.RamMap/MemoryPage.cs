@@ -80,6 +80,7 @@ internal sealed partial class SnapshotTables
     public long? StandbyTotal { get; private set; }
     public decimal? RepurposedTotal { get; private set; }
     public TableRow[] PoolRows { get; private set; } = [];
+    public Dictionary<string, PoolAllocation[]> PoolDetails { get; } = new(StringComparer.Ordinal);
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
     private Dictionary<string, FilePageTotals> filePages = new(StringComparer.OrdinalIgnoreCase);
@@ -170,10 +171,13 @@ internal sealed partial class SnapshotTables
             .Select(group =>
             {
                 int pages = physical.GetValueOrDefault(group.Key);
-                long bytes = checked((long)group.Sum(item => (decimal)item.Size));
-                return MemoryPage.Pool.Row(group.Key, group.Key, group.Count().ToString("N0"), Size(bytes),
-                    pages.ToString("N0"), Size((long)pages * Snapshot.Memory.PageSize));
-            }).OrderByDescending(row => row.Cells["物理容量 (MiB)"]).ThenBy(row => row.Id, StringComparer.Ordinal)
+                var records = PoolDetails[group.Key] = [.. group.OrderBy(item => item.Start)];
+                decimal bytes = records.Sum(item => (decimal)item.Size);
+                bool known = group.Key != "—" && Snapshot.PageMap.Locations is not null;
+                return MemoryPage.Pool.Row(group.Key, group.Key, records.Length.ToString("N0"),
+                    bytes <= long.MaxValue ? Size((long)bytes) : "—",
+                    known ? pages.ToString("N0") : "—", known ? PageSize(pages) : "—");
+            }).OrderByDescending(row => physical.GetValueOrDefault(row.Id)).ThenBy(row => row.Id, StringComparer.Ordinal)
             .ToArray()];
         rows[MemoryPage.Pool] = PoolRows;
     }
