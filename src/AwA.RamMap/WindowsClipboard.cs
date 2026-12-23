@@ -10,6 +10,25 @@ internal static class WindowsClipboard
 
     public static void SetText(string text)
     {
+        Exception? last = null;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                SetTextOnce(text);
+                return;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode is 5 or 170)
+            {
+                last = ex;
+                Thread.Sleep(20 * (attempt + 1));
+            }
+        }
+        throw last ?? new Win32Exception();
+    }
+
+    private static void SetTextOnce(string text)
+    {
         if (!OpenClipboard(nint.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error());
         nint memory = nint.Zero;
         try

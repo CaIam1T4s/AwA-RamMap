@@ -31,6 +31,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private string tableFindQuery = string.Empty;
     private int tableFindOrdinal = -1;
     private int? tableFindSelected;
+    private string? tableFindSelectedId;
     private TableSearchHit[] tableFindHits = [];
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -493,7 +494,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             Key = GridPage.Name,
             Columns = viewport.ColumnsFor(pageColumns, GridPage.Name),
             Rows = gridRows,
-            SelectedIndex = tableFindSelected,
+            SelectedIndex = SelectedTableIndex(gridRows),
             MotionLevelOverride = ArcMotionLevel.Full,
             ResizableColumns = true,
             MaxHeight = viewport.BodyHeight,
@@ -512,7 +513,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         grid.OnReady = ready => currentTable = ready;
         if (current != MemoryPage.Pages)
         {
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; Invalidate(); };
+            grid.SelectedIndexChanged = index => SelectTableRow(index, gridRows);
             var page = GridPage;
             grid.SortDirection = TableSortDirection.None;
             if (EffectiveTableSort() is { } sort)
@@ -536,18 +537,18 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Pages)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; Invalidate(); };
+            grid.SelectedIndexChanged = index => SelectTableRow(index, pageRows);
         }
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
         if (current == MemoryPage.Pool)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenPoolPages(index); };
+            grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.PoolRows); OpenPoolPages(index); };
         }
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenProcessPages(index); };
+            grid.SelectedIndexChanged = index => { SelectTableRow(index, filteredProcesses ?? []); OpenProcessPages(index); };
             grid.OnRowActivated = (_, index) => OpenProcessPages(index);
         }
         var table = new Div
@@ -560,7 +561,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         if (current == MemoryPage.Ranges && snapshot.PageMap is not null)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenRangePages(index); };
+            grid.SelectedIndexChanged = index => { SelectTableRow(index, tables.Rows(MemoryPage.Ranges)); OpenRangePages(index); };
         }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
         if (current.IsFilePage) return FileContent(grid, table);

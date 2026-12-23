@@ -102,7 +102,7 @@ internal sealed partial class MainView
             grid.SelectedIndexChanged = index =>
             {
                 // Arc 返回排序前的原始行号，恰好是 0–7 的优先级。
-                tableFindSelected = index;
+                SelectTableRow(index, tables.Rows(MemoryPage.Priority));
                 if ((uint)index < 8) _ = FilterPagesAsync(-1, 2, priority: index);
             };
         }
@@ -180,6 +180,7 @@ internal sealed partial class MainView
             grid.SelectedIndexChanged = index =>
             {
                 if (busy || index < 0 || index >= pageRows.Length) return;
+                SelectTableRow(index, pageRows);
                 var entry = source.ReadBatch(batch, snapshot.Ranges).ElementAt(index);
                 if (snapshot.PageMap.FilePath(entry.Index) is string path) _ = ShowPageFileAsync(path);
                 else if (snapshot.PageMap.ProcessIndex(entry.Index) is int owner)

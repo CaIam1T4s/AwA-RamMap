@@ -230,7 +230,7 @@ internal sealed partial class MainView
         if (summary)
         {
             grid.SelectionMode = TableSelectionMode.Single;
-            grid.SelectedIndexChanged = index => { tableFindSelected = index; OpenFileDetails(index); };
+            grid.SelectedIndexChanged = index => { SelectTableRow(index, filteredFiles); OpenFileDetails(index); };
             grid.OnRowActivated = (row, _) => OpenFileDetails(Array.IndexOf(filteredFiles, row));
         }
         return new Div

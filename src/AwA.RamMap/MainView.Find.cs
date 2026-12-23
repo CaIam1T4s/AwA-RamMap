@@ -62,6 +62,7 @@ internal sealed partial class MainView
         var origin = GridPage;
         string query = CurrentFindQuery();
         tableFindSelected = hit.SourceIndex;
+        tableFindSelectedId = CurrentFindRows()[hit.SourceIndex].Id;
         currentTable.SelectedIndex = hit.SourceIndex;
         Invalidate();
         if (Root is { Clock: { } clock })
@@ -96,10 +97,30 @@ internal sealed partial class MainView
         Children = [content]
     };
 
+    private void SelectTableRow(int index, IReadOnlyList<TableRow> rows)
+    {
+        if ((uint)index >= (uint)rows.Count) return;
+        tableFindSelected = index;
+        tableFindSelectedId = rows[index].Id;
+        Invalidate();
+    }
+
+    private int? SelectedTableIndex(IReadOnlyList<TableRow> rows)
+    {
+        if (tableFindSelected is null) return null;
+        if (tableFindSelectedId is { } id)
+        {
+            int index = Enumerable.Range(0, rows.Count).FirstOrDefault(i => rows[i].Id == id, -1);
+            return index >= 0 ? index : null;
+        }
+        return tableFindSelected.Value < rows.Count ? tableFindSelected : null;
+    }
+
     private TableRow? SelectedTableRow()
     {
         var rows = CurrentFindRows();
-        return tableFindSelected is int index && (uint)index < (uint)rows.Length ? rows[index] : null;
+        int? index = SelectedTableIndex(rows);
+        return index is int value ? rows[value] : null;
     }
 
     private string? SelectedPath() => SelectedTableRow()?.Cells.GetValueOrDefault("完整路径")
