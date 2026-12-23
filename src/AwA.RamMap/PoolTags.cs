@@ -4,12 +4,21 @@ using System.Runtime.InteropServices;
 namespace AwA.RamMap;
 
 // 仅在本次解码期间使用大池分配范围，快照只保留可打印的四字节标签。
+internal sealed record PoolAllocation(ulong Start, ulong Size, uint Tag)
+{
+    public string TagText => Tag == 0 ? "—" : new string([(char)(Tag >> 24), (char)(Tag >> 16 & 255), (char)(Tag >> 8 & 255), (char)(Tag & 255)]);
+}
+
 internal sealed class PoolTags
 {
     private readonly record struct Allocation(ulong Start, ulong Size, uint Tag);
     private readonly Allocation[] entries;
     public byte[] Raw { get; }
-    private PoolTags(Allocation[] entries, byte[] raw) { this.entries = entries; Raw = raw; }
+    public IReadOnlyList<PoolAllocation> Allocations { get; }
+    private PoolTags(Allocation[] entries, byte[] raw, IReadOnlyList<PoolAllocation> allocations)
+    {
+        this.entries = entries; Raw = raw; Allocations = allocations;
+    }
 
     public static PoolTags? Query()
     {
@@ -44,6 +53,7 @@ internal sealed class PoolTags
             if (start == 0 || start % 4096 != 0 || size == 0 || size > ulong.MaxValue - start) continue;
             records.Add(new(start, size, IsPrintable(tag) ? tag : 0));
         }
+        var original = records.Select(item => new PoolAllocation(item.Start, item.Size, item.Tag)).ToArray();
         records.Sort((a, b) => a.Start.CompareTo(b.Start));
         // 对有重叠的记录不作归属判断，保留其并集以屏蔽后续冲突。
         int count = 0;
@@ -54,7 +64,7 @@ internal sealed class PoolTags
                 records[count - 1] = new(last.Start, Math.Max(last.Size, item.Start - last.Start + item.Size), 0);
             else records[count++] = item;
         }
-        return new PoolTags(records.GetRange(0, count).ToArray(), data.ToArray());
+        return new PoolTags(records.GetRange(0, count).ToArray(), data.ToArray(), original);
     }
 
     public static bool IsPrintable(ulong tag)

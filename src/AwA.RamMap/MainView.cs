@@ -438,6 +438,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? filteredProcesses
             : current == MemoryPage.Files ? filteredFiles
             : current == MemoryPage.FileDetails ? fileDetails
+            : current == MemoryPage.Pool ? tables.PoolRows
             : current == MemoryPage.Pages ? pageRows
             : current == MemoryPage.Overview && showUsage ? UsageRows() : tables.Rows(GridPage);
         var grid = new Table
@@ -479,6 +480,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             };
         }
         if (current == MemoryPage.Pages && selection is not null) BindPageSort(grid, selection);
+        if (current == MemoryPage.Pool)
+        {
+            grid.SelectionMode = TableSelectionMode.Single;
+            grid.SelectedIndexChanged = OpenPoolPages;
+        }
         if (current == MemoryPage.Processes && snapshot.PageMap is { HasDetails: true })
         {
             grid.SelectionMode = TableSelectionMode.Single;

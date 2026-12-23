@@ -41,11 +41,13 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Files = new("文件摘要",
         ("文件名", 208), ("物理合计 (MiB)", 166), ("活动 (MiB)", 138), ("备用 (MiB)", 138), ("已修改 (MiB)", 150),
         ("修改未写回 (MiB)", 180), ("映射驻留合计 (MiB)", 206), ("进程数", 116), ("完整路径", 510));
+    public static readonly MemoryPage Pool = new("内存池",
+        ("Pool Tag", 126), ("分配记录数", 130), ("分配容量 (MiB)", 170), ("已识别物理页", 150), ("物理容量 (MiB)", 170));
     public static readonly MemoryPage FileDetails = new("文件详细信息",
         ("进程名称", 170), ("PID", 84), ("映射驻留 (MiB)", 162), ("驻留页数", 125));
     public bool IsFilePage => this == Files || this == FileDetails;
     public static readonly MemoryPage[] All = [
-        Overview, Processes, Priority, Pages, Ranges, Files, FileDetails
+        Overview, Processes, Priority, Pages, Ranges, Files, Pool, FileDetails
     ];
     public static MemoryPage? Find(string? name) => All.FirstOrDefault(page => page.Name == name);
 }
@@ -65,6 +67,7 @@ internal sealed partial class SnapshotTables
     public string PageSize(int? pages) => MemoryUnits.Pages(pages, Unit);
     public long? StandbyTotal { get; private set; }
     public decimal? RepurposedTotal { get; private set; }
+    public TableRow[] PoolRows { get; private set; } = [];
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
     private Dictionary<string, FilePageTotals> filePages = new(StringComparer.OrdinalIgnoreCase);
@@ -101,6 +104,7 @@ internal sealed partial class SnapshotTables
         overview.Add(performance("已提交", m.CommitTotal));
         overview.Add(performance("提交上限", m.CommitLimit));
         tables.rows[MemoryPage.Overview] = [.. overview];
+        tables.BuildPoolRows();
         var counts = snapshot.PageMap?.CountByState(snapshot.Processes.Length);
         if (counts is { } summary) tables.BuildUsage(summary.Usage);
         // 实时列表与逐页查询时间不同；优先用可跳转到的实际页面统计。
@@ -142,6 +146,24 @@ internal sealed partial class SnapshotTables
             })];
         }
         return tables;
+    }
+
+    private void BuildPoolRows()
+    {
+        if (Snapshot.PageMap?.PoolInfo is not { } raw || PoolTags.Parse(raw) is not { } pool) return;
+        var physical = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < Snapshot.PageMap.Count; i++)
+            if (Snapshot.PageMap.PoolTag(i) is string tag) physical[tag] = physical.GetValueOrDefault(tag) + 1;
+        PoolRows = [.. pool.Allocations.GroupBy(item => item.TagText, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                int pages = physical.GetValueOrDefault(group.Key);
+                long bytes = checked((long)group.Sum(item => (decimal)item.Size));
+                return MemoryPage.Pool.Row(group.Key, group.Key, group.Count().ToString("N0"), Size(bytes),
+                    pages.ToString("N0"), Size((long)pages * Snapshot.Memory.PageSize));
+            }).OrderByDescending(row => row.Cells["物理容量 (MiB)"]).ThenBy(row => row.Id, StringComparer.Ordinal)
+            .ToArray()];
+        rows[MemoryPage.Pool] = PoolRows;
     }
 
     public TableRow[] FileRows(string query)

@@ -135,6 +135,14 @@ internal sealed partial class MainView
         if (owner >= 0) _ = FilterPagesAsync(0, -1, owner);
     }
 
+    private void OpenPoolPages(int index)
+    {
+        if (busy || tables?.Snapshot is not { PageMap: { } pages } snapshot || (uint)index >= (uint)tables.PoolRows.Length) return;
+        string tag = tables.PoolRows[index].Id;
+        if (tag == "—") return;
+        _ = UpdatePagesAsync(() => new PageSelection(pages, search: new PageSearch(snapshot, $"tag:{tag}")), selection?.Sort);
+    }
+
     private void OpenRangePages(int index)
     {
         if (busy || tables?.Snapshot is not { PageMap: { } pages } snapshot || (uint)index >= (uint)snapshot.Ranges.Length) return;
