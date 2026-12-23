@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace AwA.RamMap;
 
-// RAMMap 1.62 的 amd64 XML 1.0。只读取本文件，不查询本机进程、路径或物理范围。
+// RAMMap 1.6x 的 amd64 XML 1.0（实测 1.62、1.64）。只读取本文件，不查询本机进程、路径或物理范围。
 internal static class RamMapImport
 {
     private const long MaxFileBytes = 16L << 30;

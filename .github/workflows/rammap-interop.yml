@@ -1,0 +1,41 @@
+name: RAMMap 1.6x interoperability
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_eula:
+        description: 'I accept https://learn.microsoft.com/sysinternals/license-terms for this test'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  official:
+    if: inputs.accept_eula
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build comparison tool and run offline checks
+        run: dotnet run --project tests/PhysicalPages
+      - name: Download Microsoft RAMMap and verify roundtrip
+        shell: powershell
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'RAMMap.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'official'
+          Invoke-WebRequest 'https://download.sysinternals.com/files/RAMMap.zip' -UseBasicParsing -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          & ./tests/PhysicalPages/OfficialInterop.ps1 -RamMap64 (Join-Path $dir 'RAMMap64.exe') -Report interop.json -AcceptEula
+      - name: Upload aggregate comparison only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rammap-interop
+          path: interop.json
+          retention-days: 7

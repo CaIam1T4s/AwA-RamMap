@@ -5,7 +5,7 @@ using System.Xml;
 
 namespace AwA.RamMap;
 
-// RAMMap 1.62 amd64 XML 1.0。只输出快照内可重建的逐页信息，不生成内核指针或未保存的 PFN 关联。
+// RAMMap 1.6x 的 amd64 XML 1.0（实测 1.62、1.64）。只输出快照内可重建的逐页信息，不生成内核指针或未保存的 PFN 关联。
 internal static class RamMapExport
 {
     private const ulong KeyMask = (1UL << 48) - 1;
@@ -43,9 +43,9 @@ internal static class RamMapExport
             using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false, CloseOutput = false }))
             {
                 writer.WriteStartElement("root");
-                writer.WriteAttributeString("Application", "RamMap");
-                writer.WriteAttributeString("Version", "1.0");
-                writer.WriteAttributeString("Architecture", "amd64");
+                writer.WriteAttributeString("Application", RamMapCompatibility.Application);
+                writer.WriteAttributeString("Version", RamMapCompatibility.Version);
+                writer.WriteAttributeString("Architecture", RamMapCompatibility.Architecture);
                 writer.WriteElementString("PhysRanges", Hex(Ranges(snapshot.Ranges)));
                 WriteProcesses(writer, snapshot.Processes, processKeys, processPfns);
                 WriteFiles(writer, pages.FilePaths);

@@ -2,6 +2,12 @@ using AwA.RamMap;
 using System.Buffers.Binary;
 using System.Text;
 
+if (args is ["--interop", var officialPath, var roundtripPath, var comparison])
+{
+    Environment.ExitCode = SystemChecks.Interop(officialPath, roundtripPath, comparison);
+    return;
+}
+
 if (args is ["--live", var nativeExe, var report])
 {
     Environment.ExitCode = SystemChecks.Live(nativeExe, report);
@@ -419,6 +425,11 @@ static void TestRamMap()
         SnapshotFile.Save(converted, sampled);
         RamMapExport.Save(exported, SnapshotFile.Open(converted));
         var sampledAgain = SnapshotFile.Open(exported);
+        var checks = new Dictionary<string, object>();
+        SystemChecks.Compare(sampled, sampledAgain, checks);
+        Check(((Dictionary<string, int>)checks["differences"]).Count == 7, "缺少七页互操作检查。");
+        Reject(() => SystemChecks.Compare(sampled, sampledAgain with { RmpStandby = new long[8] }, new()));
+        Reject(() => SystemChecks.Compare(sampled, sampledAgain with { Processes = [sampled.Processes[0] with { Id = 99 }] }, new()));
         Check(sampledAgain.RmpStandby is [1, 0, 0, 0, 0, 0, 0, 0] && sampledAgain.Lists!.Standby[4] == 1,
             "RMP 头部优先级采样与逐页备用统计不可互相覆盖。");
         Reject(() => SnapshotFile.Save(converted, data with { RmpStandby = [0, 0, 0, 0, 0, 0, 0, 3] }));

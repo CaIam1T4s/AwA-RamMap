@@ -104,6 +104,21 @@ dotnet run --project tests/PhysicalPages -- --live src/AwA.RamMap/bin/Release/ne
 
 测试调用原生程序 `--save`、`--export-rmp`，验证进程、工作集扫描、物理范围、页数、备用优先级、用途与状态交叉计数及 RMP 回读。无管理员权限、缺失物理页或计数不一致均失败；FileInfo、池记录和系统列表计数随系统策略变化，仅报告可用性。不执行清理、不修改驱动。临时快照在结束时删除，CI 仅保留汇总 JSON 七天；ARM64 仍只编译。
 
+### RAMMap 1.6x 官方互操作回归
+
+目标为 1.6x 的 amd64 XML 1.0 格式，已实测 1.62 和 1.64。1.5x 不在兼容目标内。快照不标明生成程序的发行版本，导入仍按实际格式和数据结构校验。
+
+在 GitHub Actions 手动运行 `RAMMap 1.6x interoperability`，仅在有权并同意 [Sysinternals 许可](https://learn.microsoft.com/sysinternals/license-terms) 时勾选 `accept_eula`。任务仅在临时 Runner 上登记许可，下载 Microsoft 当前官方包，校验签名、产品名、x64 和 1.6x 版本；若官方更新至其他系列则失败，不自动放宽支持范围。不会把旧版安装包提交仓库。
+
+本机先用相同用户运行官方 RAMMap 接受许可，再在管理员 Windows PowerShell 5.1 分别指定各版本：
+
+```powershell
+dotnet run --project tests/PhysicalPages
+.\tests\PhysicalPages\OfficialInterop.ps1 -RamMap64 'C:\Tools\RAMMap64.exe' -Report interop.json
+```
+
+脚本新建快照并经项目导入、导出、回读，比较七页数据，再用同一个官方程序 `-o` 打开原件和导出件，检查标题及稳定的非空客户端截图。请保持官方默认 `Use Counts` 页，测试时不要操作其窗口。没有可用图形会话时官方回读检查会失败，不会以启动成功替代。仅保存汇总 JSON；截图在内存中比较，快照在 `finally` 删除。详见 [核对范围](docs/ui.md)。
+
 ## 发布 Windows x64 原生程序
 
 另需安装 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。这些工具用于原生链接，项目本身不需要 C++ 代码。
