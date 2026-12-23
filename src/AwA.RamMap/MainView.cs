@@ -33,7 +33,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private int? tableFindSelected;
     private string? tableFindSelectedId;
     private bool multiSelectTables;
-    private readonly HashSet<string> selectedTableIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> selectedTableIdsByPage = new(StringComparer.Ordinal);
+    private HashSet<string> SelectedTableIds => selectedTableIdsByPage.GetValueOrDefault(GridPage.Name) ??
+        (selectedTableIdsByPage[GridPage.Name] = new(StringComparer.Ordinal));
     private TableSearchHit[] tableFindHits = [];
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
@@ -88,7 +90,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showSnapshotInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
         if (e.PhysicalKey == PhysicalKey.KeyC && e.Modifiers == KeyModifiers.Control &&
-            (tableFindSelected is not null || selectedTableIds.Count > 0))
+            (tableFindSelected is not null || SelectedTableIds.Count > 0))
         {
             CopySelectedRow();
             e.PreventDefault();
@@ -233,6 +235,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             if (next is not null && !cancelled)
             {
                 if (!string.Equals(source, snapshotName, StringComparison.OrdinalIgnoreCase)) expandedFileStates.Clear();
+                selectedTableIdsByPage.Clear();
                 tables = next;
                 filteredProcesses = next.FilterProcesses(processQuery);
                 snapshotName = source;
@@ -519,11 +522,12 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             if (multiSelectTables)
             {
                 grid.SelectionMode = TableSelectionMode.Multiple;
-                grid.SelectedIds = [.. selectedTableIds];
+                grid.SelectedIds = [.. SelectedTableIds];
                 grid.SelectedIdsChanged = ids =>
                 {
-                    selectedTableIds.Clear();
-                    foreach (string id in ids) selectedTableIds.Add(id);
+                    var selected = SelectedTableIds;
+                    selected.Clear();
+                    foreach (string id in ids) selected.Add(id);
                     Invalidate();
                 };
             }

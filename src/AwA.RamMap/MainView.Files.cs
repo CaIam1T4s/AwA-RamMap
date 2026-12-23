@@ -114,7 +114,9 @@ internal sealed partial class MainView
         viewport.CaptureWidths(GridPage.Name);
         current = page;
         tableFindOrdinal = -1;
-        ResetTableSelection();
+        selectedTableIdsByPage.TryGetValue(page.Name, out _);
+        tableFindSelected = null;
+        tableFindSelectedId = null;
         tableFindHits = [];
         tableFindQuery = string.Empty;
         settings.Save(window, current.Name);

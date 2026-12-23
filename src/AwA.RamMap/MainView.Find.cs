@@ -103,14 +103,14 @@ internal sealed partial class MainView
     {
         tableFindSelected = null;
         tableFindSelectedId = null;
-        selectedTableIds.Clear();
+        SelectedTableIds.Clear();
     }
 
     private IReadOnlyList<TableRow> SelectedTableRows()
     {
         var rows = CurrentFindRows();
-        if (selectedTableIds.Count == 0) return [];
-        return [.. rows.Where(row => selectedTableIds.Contains(row.Id))];
+        if (SelectedTableIds.Count == 0) return [];
+        return [.. rows.Where(row => SelectedTableIds.Contains(row.Id))];
     }
 
     private void SelectTableRow(int index, IReadOnlyList<TableRow> rows)
@@ -210,9 +210,18 @@ internal sealed partial class MainView
         Invalidate();
     }
 
+    private void PruneSelectedTableIds(IReadOnlyList<TableRow> rows)
+    {
+        if (SelectedTableIds.Count == 0) return;
+        var visible = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        SelectedTableIds.RemoveWhere(id => !visible.Contains(id));
+    }
+
     private Node TableFindToolbar(bool includeInput)
     {
-        var hits = FindTableRows(CurrentFindRows());
+        var currentRows = CurrentFindRows();
+        PruneSelectedTableIds(currentRows);
+        var hits = FindTableRows(currentRows);
         tableFindHits = hits;
         string query = CurrentFindQuery();
         var children = new List<Node>();
@@ -270,7 +279,7 @@ internal sealed partial class MainView
         ? new Div { Style = "display:flex;align-items:center;gap:4px;", Children = [
             new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Children = ["退出多选"],
                 OnClick = _ => { multiSelectTables = false; ResetTableSelection(); Invalidate(); } },
-            selectedTableIds.Count > 0 ? new Badge { Children = [$"已选 {selectedTableIds.Count} 行"] } : new Div()
+            SelectedTableIds.Count > 0 ? new Badge { Children = [$"已选 {SelectedTableIds.Count} 行"] } : new Div()
         ] }
         : new Button { Size = ControlSize.Small, Variant = ButtonVariant.Ghost, Children = ["多选"],
             OnClick = _ => { multiSelectTables = true; ResetTableSelection(); Invalidate(); } };
