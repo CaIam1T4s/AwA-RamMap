@@ -15,9 +15,14 @@ internal sealed class PoolTags
     private readonly Allocation[] entries;
     public byte[] Raw { get; }
     public IReadOnlyList<PoolAllocation> Allocations { get; }
-    private PoolTags(Allocation[] entries, byte[] raw, IReadOnlyList<PoolAllocation> allocations)
+    public int RawRecordCount { get; }
+    public int InvalidRecordCount { get; }
+    public int IndexedRangeCount => entries.Length;
+    public int OverlapCount => Math.Max(0, Allocations.Count - entries.Length);
+    private PoolTags(Allocation[] entries, byte[] raw, IReadOnlyList<PoolAllocation> allocations, int rawRecordCount, int invalidRecordCount)
     {
         this.entries = entries; Raw = raw; Allocations = allocations;
+        RawRecordCount = rawRecordCount; InvalidRecordCount = invalidRecordCount;
     }
 
     public static PoolTags? Query()
@@ -66,7 +71,9 @@ internal sealed class PoolTags
                 records[count - 1] = new(last.Start, Math.Max(last.Size, item.Start - last.Start + item.Size), 0);
             else records[count++] = item;
         }
-        return new PoolTags(records.GetRange(0, count).ToArray(), data.ToArray(), original);
+        int rawRecordCount = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(data));
+        return new PoolTags(records.GetRange(0, count).ToArray(), data.ToArray(), original,
+            rawRecordCount, rawRecordCount - original.Count);
     }
 
     public static bool IsPrintable(ulong tag)

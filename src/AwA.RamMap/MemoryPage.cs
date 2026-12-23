@@ -88,6 +88,7 @@ internal sealed partial class SnapshotTables
     public decimal RangeBytes { get; private set; }
     public decimal? RepurposedTotal { get; private set; }
     public TableRow[] PoolRows { get; private set; } = [];
+    public string PoolInfoStatus { get; private set; } = "当前快照没有 PoolInfo 原始记录。";
     public Dictionary<string, PoolAllocation[]> PoolDetails { get; } = new(StringComparer.Ordinal);
     private readonly Dictionary<MemoryPage, TableRow[]> rows = [];
 
@@ -195,7 +196,19 @@ internal sealed partial class SnapshotTables
 
     private void BuildPoolRows()
     {
-        if (Snapshot.PageMap?.PoolInfo is not { } raw || PoolTags.Parse(raw) is not { } pool) return;
+        if (Snapshot.PageMap?.PoolInfo is not { } raw)
+        {
+            PoolInfoStatus = "当前快照没有 PoolInfo 原始记录。";
+            return;
+        }
+        if (PoolTags.Parse(raw) is not { } pool)
+        {
+            PoolInfoStatus = "PoolInfo 原始记录损坏或不支持，无法建立 Pool Tag 索引。";
+            return;
+        }
+        PoolInfoStatus = pool.RawRecordCount == 0
+            ? "PoolInfo 存在，但原始记录数为 0。"
+            : $"原始记录 {pool.RawRecordCount:N0} 条 · 有效 {pool.Allocations.Count:N0} 条 · 无效 {pool.InvalidRecordCount:N0} 条 · 重叠 {pool.OverlapCount:N0} 条 · 索引范围 {pool.IndexedRangeCount:N0} 条；物理页只按可靠 Pool Tag 关联。";
         var physical = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < Snapshot.PageMap.Count; i++)
             if (Snapshot.PageMap.PoolTag(i) is string tag) physical[tag] = physical.GetValueOrDefault(tag) + 1;

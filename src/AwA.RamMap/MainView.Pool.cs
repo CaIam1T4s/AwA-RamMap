@@ -9,6 +9,16 @@ internal sealed partial class MainView
     private string? allocationTag;
     private int allocationPage;
 
+    private Node PoolContent(Div table) => new Div
+    {
+        Style = "display:flex;flex-direction:column;flex:1;min-height:0;",
+        Children = [
+            new Div { Class = "text-secondary text-xs", Style = "padding:6px 10px 4px;", Children = [tables?.PoolInfoStatus ?? "未读取 PoolInfo。"] },
+            TableFindToolbar(true),
+            TableContext(table)
+        ]
+    };
+
     private TableRow[] PoolSummary(SnapshotTables data) => [.. data.PoolRows.Select(row => row with
     {
         CellNodes = new Dictionary<string, Node>
@@ -59,7 +69,6 @@ internal sealed partial class MainView
                     {
                         Key = $"{tag}:{allocationPage}", Density = TableDensity.Compact, MaxHeight = 224,
                         StickyHeader = true, ShowFooter = false, Rows = rows,
-                        // Arc 三列起强制 560px 最小宽度，紧凑对话框使用两列，按全量地址顺序分页。
                         Columns = [new(Header: "起始虚拟地址", Key: "start", Sortable: false, MinWidth: 184),
                             new(Header: "类型 · 大小 (B)", Key: "allocation", AlignRight: true, Sortable: false, MinWidth: 180)]
                     },

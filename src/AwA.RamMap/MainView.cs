@@ -595,6 +595,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             }
         }
         if (current == MemoryPage.Priority && tables.StandbyTotal is long total) return PriorityContent(grid, table, total);
+        if (current == MemoryPage.Pool) return PoolContent(table);
         if (current.IsFilePage) return FileContent(grid, table);
         if (current != MemoryPage.Overview) return TableFindContent(table);
 
