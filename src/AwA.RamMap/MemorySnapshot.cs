@@ -15,6 +15,9 @@ internal sealed record PageLists(long Zeroed, long Free, long Modified, long Mod
 internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memory, PageLists? Lists,
     ProcessMemory[] Processes, PhysicalRange[] Ranges, string? RangeError)
 {
+    public string Source { get; init; } = "live";
+    public string? PageDataMessage { get; init; }
+    public string? FileDataMessage { get; init; }
     public FileWorkingSets? WorkingSets { get; init; }
     public bool ImportedFromRamMap { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -43,9 +46,10 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // 固件资源映射不可读时仍可查看其他统计。
-            return new(time, memory, lists, processes, [], ex.Message) { WorkingSets = files, PageError = ex.Message };
+            return new(time, memory, lists, processes, [], ex.Message) { WorkingSets = files, PageError = ex.Message, PageDataMessage = ex.Message };
         }
-        var snapshot = new MemorySnapshot(time, memory, lists, processes, ranges, null) { WorkingSets = files };
+        var snapshot = new MemorySnapshot(time, memory, lists, processes, ranges, null) { WorkingSets = files,
+            FileDataMessage = includeFiles && files is null ? "未采集文件工作集。" : null };
         return snapshot.CapturePhysicalPages();
     }
 
@@ -59,7 +63,7 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
             or InvalidOperationException or NotSupportedException or System.Security.SecurityException)
         {
             // 逐页接口不可用时仍发布本次常规数据，绝不混入上一次的物理页。
-            return this with { PageMap = null, PageError = ex.Message };
+            return this with { PageMap = null, PageError = ex.Message, PageDataMessage = ex.Message };
         }
     }
 

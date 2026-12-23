@@ -232,8 +232,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         var snapshot = tables.Snapshot;
         if (snapshotName is not null && snapshot.ImportedFromRamMap)
             return $"RAMMap 导入  ·  原文件修改时间 {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
-        if (snapshotName is not null) return $"快照  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
-        return $"{snapshot.CapturedAt:HH:mm:ss}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
+        if (snapshotName is not null) return $"快照  ·  来源 {snapshot.Source}  ·  {snapshot.CapturedAt:yyyy-MM-dd HH:mm:ss}  ·  {snapshotName}";
+        return $"{snapshot.CapturedAt:HH:mm:ss}   ·   来源 {snapshot.Source}   ·   {snapshot.Processes.Length} 个进程   ·   {snapshot.Memory.ThreadCount:N0} 个线程   ·   页大小 {snapshot.Memory.PageSize:N0} 字节";
     }
 
     private void UpdateCaption(Window _) => Invalidate();

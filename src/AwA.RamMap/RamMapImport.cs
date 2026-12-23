@@ -37,7 +37,9 @@ internal static class RamMapImport
             var cross = ReadHex(xml, "PageUseCounts", 1024);
             if (states.Length != 64 || uses.Length != 128 || cross.Length != 1024) throw Invalid("汇总表");
             var snapshot = new MemorySnapshot(File.GetLastWriteTime(stream.SafeFileHandle), new PerformanceInfo { PageSize = 4096 },
-                null, processes, ranges, null) { ImportedFromRamMap = true };
+                null, processes, ranges, null) { ImportedFromRamMap = true, Source = "rammap-rmp",
+                PageDataMessage = "物理页来自官方 RAMMap RMP。系统性能计数和工作集未由此格式提供。",
+                FileDataMessage = "文件路径来自官方 RMP 的 FileList；当前进程映射工作集未由此格式提供。" };
             int count = PhysicalPages.ValidateRanges(snapshot);
             if (stream.Length < (HeaderSize + count * (long)RecordSize) * 2) throw Invalid("PfnDatabase 长度");
             var result = ReadDatabase(xml, snapshot, count, owners, processPfns, paths, pool, states, uses, cross);

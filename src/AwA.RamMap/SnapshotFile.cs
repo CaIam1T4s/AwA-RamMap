@@ -90,14 +90,14 @@ internal static class SnapshotFile
         {
             if (document.CompressedPageDetails is not null || document.PageFilePaths is not null)
                 throw new InvalidDataException("快照缺少物理页分类。");
-            return snapshot;
+            return snapshot with { Source = "awaram" };
         }
         int count = PhysicalPages.ValidateRanges(snapshot);
         if (count > 64 * 1024 * 1024) throw new InvalidDataException("旧格式快照超出物理页限制。");
         var map = new PhysicalPageMap(Decompress(compressed, count), document.CompressedPageDetails is { } details
             ? Decompress(details, checked(count * PhysicalPageMap.DetailBytes)) : null) { FilePaths = document.PageFilePaths };
         map.Validate(snapshot);
-        return snapshot with { PageMap = map };
+        return snapshot with { PageMap = map, Source = "awaram" };
     }
 
     // 分列分块，避免整份压缩数据及其 Base64 副本同时驻留。
@@ -153,7 +153,7 @@ internal static class SnapshotFile
             }
         }
         if (stream.Position != stream.Length) throw new InvalidDataException("快照存在多余数据。");
-        return snapshot;
+        return snapshot with { Source = "awaram" };
     }
 
     private static byte[] CompressBlob(byte[] data)
