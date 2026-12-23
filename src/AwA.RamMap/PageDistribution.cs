@@ -3,6 +3,18 @@ namespace AwA.RamMap;
 // 复用用途 × 状态表，最后一行为全部用途的合计，按用途求和时不可重复计入。
 internal static class PageDistribution
 {
+    public static IEnumerable<(string Name, int Use, int Total, int[] States)> Rows(int[,] usage)
+    {
+        // RMP 原始用途号不包含状态语义。与实时视图一样，只从逐页解码后的矩阵生成行。
+        for (int i = 0; i <= PhysicalPages.Uses.Length; i++)
+        {
+            int use = i == PhysicalPages.Uses.Length ? -1 : i;
+            var states = ByState(usage, use);
+            int total = states.Sum();
+            if (total != 0) yield return (use < 0 ? "总计" : PhysicalPages.Uses[use], use, total, states);
+        }
+    }
+
     public static int[] ByState(int[,] usage, int use)
     {
         int row = use < 0 ? usage.GetLength(0) - 1 : use;

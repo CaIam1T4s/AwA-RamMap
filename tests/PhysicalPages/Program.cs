@@ -344,6 +344,17 @@ static void TestRamMap()
             data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 &&
             data.RmpUseCounts is [1, 1, 0, ..] && data.RmpPageUseCounts is { Length: 128 } && data.WorkingSets is null,
             "RMP 进程、状态或离线数据错误。");
+        var usageRows = PageDistribution.Rows(data.PageMap!.CountByState(data.Processes.Length).Usage).ToArray();
+        Check(usageRows is [{ Name: "进程私有", Total: 1 }, { Name: "映射文件", Total: 1 }, { Name: "总计", Total: 2 }]
+            && usageRows[0].States[6] == 1 && usageRows[1].States[2] == 1, "RMP 用途与状态混淆或缺少总计。");
+        foreach (var row in usageRows)
+        {
+            Check(new PageSelection(data.PageMap, row.Use, -1).Count == row.Total, "用途合计跳转错误。");
+            for (int state = 0; state < row.States.Length; state++)
+                Check(new PageSelection(data.PageMap, row.Use, state).Count == row.States[state], "用途单元格跳转错误。");
+        }
+        var unused = PageDistribution.Rows(new PhysicalPageMap([0x00, 0x11], null).CountByState(0).Usage).First();
+        Check(unused.Name == "未分配" && unused.States is [1, 1, 0, ..], "Zero/Free 应为未分配行的独立状态。");
         var poolInfo = new byte[32];
         BinaryPrimitives.WriteUInt32LittleEndian(poolInfo, 1);
         BinaryPrimitives.WriteUInt64LittleEndian(poolInfo.AsSpan(8), 0x8001);

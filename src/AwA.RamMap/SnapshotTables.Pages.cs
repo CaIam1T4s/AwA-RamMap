@@ -13,33 +13,9 @@ internal sealed partial class SnapshotTables
     private void BuildUsage(int[,] counts)
     {
         UsageCounts = counts;
-        if (Snapshot.RmpPageUseCounts is { Length: 128 } raw)
-        {
-            string[] names = ["已清零", "空闲", "备用", "已修改", "修改未写回", "损坏", "活动", "转换中",
-                "进程私有", "映射文件", "可共享", "页表", "分页池", "非分页池", "系统 PTE", "会话私有"];
-            var official = new List<TableRow>();
-            for (int use = 0; use < 16; use++)
-            {
-                long sum = Enumerable.Range(0, 8).Sum(state => raw[use * 8 + state]);
-                if (sum == 0) continue;
-                official.Add(MemoryPage.Usage.Row(names[use], [names[use], PageSize((int)sum),
-                    .. StateOrder.Select(state => PageSize((int)raw[use * 8 + state]))]));
-            }
-            rows[MemoryPage.Usage] = official.ToArray();
-            return;
-        }
-        int total = PhysicalPages.Uses.Length;
-        var order = StateOrder;
-
-        var usage = new List<TableRow>();
-        for (int i = 0; i <= total; i++)
-        {
-            int sum = order.Sum(state => counts[i, state]);
-            if (sum == 0) continue;
-            string name = i == total ? "总计" : PhysicalPages.Uses[i];
-            usage.Add(MemoryPage.Usage.Row(name, [name, PageMiB(sum), .. order.Select(state => PageMiB(counts[i, state]))]));
-        }
-        rows[MemoryPage.Usage] = [.. usage];
+        rows[MemoryPage.Usage] = [.. PageDistribution.Rows(counts).Select(row =>
+            MemoryPage.Usage.Row(row.Name, [row.Name, PageMiB(row.Total),
+                .. StateOrder.Select(state => PageMiB(row.States[state]))]))];
     }
 
     public TableRow[] PageRows(PageSelection selection, int batch)

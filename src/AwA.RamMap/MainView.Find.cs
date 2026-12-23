@@ -120,7 +120,7 @@ internal sealed partial class MainView
             foreach (var column in MemoryPage.Usage.Columns.Skip(1))
             {
                 int state = column.Key == "合计" ? -1 : Array.IndexOf(PhysicalPages.States, column.Key);
-                if (state < -1) continue;
+                if (state < 0 && column.Key != "合计") continue;
                 int rowIndex = use < 0 ? counts.GetLength(0) - 1 : use;
                 int pages = state < 0 ? Enumerable.Range(0, counts.GetLength(1)).Sum(i => counts[rowIndex, i]) : counts[rowIndex, state];
                 if (pages == 0) continue;
