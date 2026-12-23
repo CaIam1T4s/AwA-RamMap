@@ -14,7 +14,8 @@ internal sealed partial class MainView
     private TreeTableRow[] fileTree = [];
     private bool showFileProcesses;
     private string[] expandedFiles = [];
-    private readonly Dictionary<string, string[]> expandedFileStates = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record FileTreeState(string[] Expanded, string? Branch, int Batch);
+    private readonly Dictionary<string, FileTreeState> expandedFileStates = new(StringComparer.OrdinalIgnoreCase);
     private string? fileBranch;
     private PageSelection? branchPages;
     private int fileBatch;
@@ -62,12 +63,15 @@ internal sealed partial class MainView
         if (parts is null || !expanded.Contains("total") || !expanded.Contains($"file-{parts[1]}")) next = null;
         if (next is not null) expanded.Add(next);
         expandedFiles = [.. expanded];
-        if (selectedFile is { } path) expandedFileStates[path] = expandedFiles;
+        if (selectedFile is { } path)
+            expandedFileStates[path] = new(expandedFiles, next, fileBatch);
         if (next == fileBranch) { Invalidate(); return; }
         int revision = ++branchRevision;
         fileBranch = next;
         branchPages = null;
-        SetFileBatch(0);
+        int desiredBatch = selectedFile is { } selected && expandedFileStates.TryGetValue(selected, out var savedState) &&
+            savedState.Branch == next ? savedState.Batch : 0;
+        SetFileBatch(desiredBatch);
         if (next is null) return;
         int group = int.Parse(parts![1]), state = int.Parse(parts[2]);
         try
@@ -78,7 +82,7 @@ internal sealed partial class MainView
             {
                 if (!IsMounted || revision != branchRevision) return;
                 branchPages = result;
-                SetFileBatch(0);
+                SetFileBatch(Math.Min(desiredBatch, Math.Max(0, result.BatchCount - 1)));
             });
         }
         catch (Exception ex)
@@ -87,6 +91,8 @@ internal sealed partial class MainView
             {
                 if (!IsMounted || revision != branchRevision) return;
                 expandedFiles = [.. expandedFiles.Where(id => id != next)];
+                if (selectedFile is { } path && expandedFileStates.TryGetValue(path, out var state))
+                    expandedFileStates[path] = state with { Expanded = expandedFiles, Branch = null, Batch = 0 };
                 fileBranch = null;
                 notifications.Show($"读取文件页失败：{ex.Message}", tone: ToastTone.Danger, durationMs: 0);
                 Invalidate();
@@ -97,6 +103,8 @@ internal sealed partial class MainView
     private void SetFileBatch(int index)
     {
         fileBatch = index;
+        if (selectedFile is { } path)
+            expandedFileStates[path] = new(expandedFiles, fileBranch, fileBatch);
         fileTree = tables?.TreeFor(selectedFile, fileBranch, branchPages, index) ?? [];
         Invalidate();
     }
@@ -155,8 +163,10 @@ internal sealed partial class MainView
                     valid.Add(file.Id);
                     foreach (var state in file.Children ?? []) valid.Add(state.Id);
                 }
-            expandedFiles = [.. saved.Where(id => id == "total" || valid.Contains(id))];
+            expandedFiles = [.. saved.Expanded.Where(id => id == "total" || valid.Contains(id))];
             if (expandedFiles.Length == 0) expandedFiles = defaultExpanded;
+            if (saved.Branch is not null && expandedFiles.Contains(saved.Branch))
+                _ = ExpandFilesAsync(expandedFiles);
         }
         else expandedFiles = defaultExpanded;
     }

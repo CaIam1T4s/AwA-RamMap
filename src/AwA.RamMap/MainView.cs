@@ -84,6 +84,13 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private void HandleShortcut(KeyEvent e)
     {
         if (e.DefaultPrevented || e.IsRepeat || showAbout || showSearchHelp || showUsageHelp || showFileInfo || showSnapshotInfo || showColumns || allocationTag is not null || colorDraft is not null || pendingCleanup is not null) return;
+        if (e.PhysicalKey == PhysicalKey.KeyC && e.Modifiers == KeyModifiers.Control && tableFindSelected is not null)
+        {
+            CopySelectedRow();
+            e.PreventDefault();
+            e.StopPropagation();
+            return;
+        }
         if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.None && current == MemoryPage.Pages)
             NavigateFind(1);
         else if (e.PhysicalKey == PhysicalKey.F3 && e.Modifiers == KeyModifiers.Shift && current == MemoryPage.Pages)
