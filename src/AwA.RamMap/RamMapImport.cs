@@ -28,7 +28,8 @@ internal static class RamMapImport
             xml.ReadStartElement("root");
             var ranges = ReadRanges(xml);
             var owners = new Dictionary<ulong, ushort>();
-            var processes = ReadProcesses(xml, owners);
+            var processPfns = new Dictionary<int, HashSet<uint>>();
+            var processes = ReadProcesses(xml, owners, processPfns);
             var paths = ReadFiles(xml);
             var pool = xml.IsStartElement("PoolInfo") ? PoolTags.Parse(ReadHex(xml, "PoolInfo", 32 << 20)) : null;
             var states = ReadHex(xml, "ListCounts", 64);
@@ -39,7 +40,7 @@ internal static class RamMapImport
                 null, processes, ranges, null) { ImportedFromRamMap = true };
             int count = PhysicalPages.ValidateRanges(snapshot);
             if (stream.Length < (HeaderSize + count * (long)RecordSize) * 2) throw Invalid("PfnDatabase 长度");
-            var result = ReadDatabase(xml, snapshot, count, owners, paths, pool, states, uses, cross);
+            var result = ReadDatabase(xml, snapshot, count, owners, processPfns, paths, pool, states, uses, cross);
             xml.ReadEndElement();
             if (xml.MoveToContent() != XmlNodeType.None) throw Invalid("尾部");
             return result;
@@ -64,7 +65,8 @@ internal static class RamMapImport
     private static ulong Key(XmlReader xml) => long.TryParse(xml.GetAttribute("Key"), NumberStyles.AllowLeadingSign,
         CultureInfo.InvariantCulture, out long value) && value != 0 ? unchecked((ulong)value) : throw Invalid("Key");
 
-    private static ProcessMemory[] ReadProcesses(XmlReader xml, Dictionary<ulong, ushort> owners)
+    private static ProcessMemory[] ReadProcesses(XmlReader xml, Dictionary<ulong, ushort> owners,
+        Dictionary<int, HashSet<uint>> processPfns)
     {
         var result = new List<ProcessMemory>();
         if (!xml.IsStartElement("ProcessList")) throw Invalid("ProcessList");
@@ -77,9 +79,25 @@ internal static class RamMapImport
                 !int.TryParse(xml.GetAttribute("ProcessId"), out int pid) || pid <= 0 ||
                 !uint.TryParse(xml.GetAttribute("SessionId"), out uint session) ||
                 !owners.TryAdd(Key(xml) & 0xffffffffffffUL, (ushort)(result.Count + 1))) throw Invalid("Process");
+            int processIndex = result.Count;
             result.Add(new(name, pid, 0, 0, 0, session == uint.MaxValue ? null : checked((int)session)));
-            // PFNs 为重复索引，归属直接从逐页记录获取。跳过时不创建大字符串。
-            xml.Skip();
+            if (!xml.IsStartElement("Process")) throw Invalid("Process");
+            bool emptyProcess = xml.IsEmptyElement;
+            xml.ReadStartElement();
+            if (!emptyProcess)
+            {
+                if (!xml.IsStartElement("PFNs")) throw Invalid("Process PFNs");
+                byte[] raw = ReadHex(xml, "PFNs", 256 * 1024 * 1024);
+                if ((raw.Length & 3) != 0) throw Invalid("Process PFNs");
+                var values = new HashSet<uint>();
+                for (int i = 0; i < raw.Length; i += 4)
+                {
+                    uint value = BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(i));
+                    if (value >= 64 * 1024 * 1024 || !values.Add(value)) throw Invalid("重复或越界 Process PFN");
+                }
+                processPfns[processIndex] = values;
+                xml.ReadEndElement();
+            }
         }
         xml.ReadEndElement();
         return [.. result];
@@ -104,7 +122,8 @@ internal static class RamMapImport
     }
 
     private static MemorySnapshot ReadDatabase(XmlReader xml, MemorySnapshot snapshot, int count,
-        Dictionary<ulong, ushort> owners, Dictionary<ulong, string> paths, PoolTags? pool,
+        Dictionary<ulong, ushort> owners, Dictionary<int, HashSet<uint>> processPfns,
+        Dictionary<ulong, string> paths, PoolTags? pool,
         byte[] states, byte[] uses, byte[] cross)
     {
         if (!xml.IsStartElement("PfnDatabase")) throw Invalid("PfnDatabase");
@@ -131,6 +150,8 @@ internal static class RamMapImport
                     ulong frame = Word(buffer, 3 * j);
                     if (Word(buffer, 3 * j + 1) != range.Start / 4096 + (ulong)(first + j)) throw Invalid("物理页号");
                     PhysicalPages.Decode(pages, index, frame, Word(buffer, 3 * j + 2), owners, files, pool);
+                    // PFNs 列表是官方内部的压缩物理范围索引，不能直接当作本项目的全局页索引。
+                    // 已完成语法和范围校验；归属仍以 PfnDatabase 的 UniqueProcessKey 为准，避免错误关联。
                     int state = PhysicalPages.State(pages.Flags[index]);
                     int use = (int)(frame & 15);
                     lists[state]++;

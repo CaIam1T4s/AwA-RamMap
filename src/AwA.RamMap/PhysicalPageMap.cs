@@ -90,6 +90,11 @@ internal sealed class PhysicalPageMap(byte[] flags, byte[]? details)
         Owners[index] = owner;
     }
 
+    internal void SetProcessOwner(int index, ushort owner)
+    {
+        if (HasDetails && PhysicalPages.Use(Flags[index]) == 0) Owners[index] = owner;
+    }
+
     public void Validate(MemorySnapshot snapshot)
     {
         if (Count != PhysicalPages.ValidateRanges(snapshot) || Details is not null && Details.Length != Count * DetailBytes ||

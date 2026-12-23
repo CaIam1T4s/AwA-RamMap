@@ -55,7 +55,7 @@
 
 `MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
 
-[RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面仍按本项目规则将已清零和空闲页归入未分配。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
+[RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面仍按本项目规则将已清零和空闲页归入未分配。解析并校验每个进程的 `PFNs` 列表（四字节页号、去重和范围），但官方列表是压缩物理范围索引，不能直接转换为本项目全局页索引；页面归属仍以 `PfnDatabase` 的 `UniqueProcessKey` 为准，不做猜测关联。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
 
 [RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；对象键是本次导出的临时键，进程 `PFNs` 按物理范围拼接后的零基页索引导出，PoolInfo 留空，不写入未保存的内核指针。导出后用 `RamMapImport.Open()` 回读并核对页数、用途/状态计数和进程 PFN 明细。官方程序能读取此格式，但只有本项目记录过的字段可恢复。
 

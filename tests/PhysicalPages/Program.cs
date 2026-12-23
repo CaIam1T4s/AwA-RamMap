@@ -321,7 +321,7 @@ static void TestRamMap()
     string xml = $"""
         <root Application="RamMap" Version="1.0" Architecture="amd64">
         <PhysRanges>{hex(2, 2, 1, 1, 8, 1)}</PhysRanges>
-        <ProcessList><Process Key="42" Name="示例" ProcessId="9" SessionId="4294967295"><PFNs/></Process></ProcessList>
+        <ProcessList><Process Key="42" Name="示例" ProcessId="9" SessionId="4294967295"><PFNs>00000000</PFNs></Process></ProcessList>
         <FileList><File Key="4096" Path="C:\A&amp;B.dll"/></FileList>
         <ListCounts>{hex(0,0,1,0,0,0,1,0)}</ListCounts><UseCounts>{hex(uses)}</UseCounts>
         <PageUseCounts>{hex(matrix)}</PageUseCounts><PfnDatabase>{hex(header)}{records}</PfnDatabase></root>
