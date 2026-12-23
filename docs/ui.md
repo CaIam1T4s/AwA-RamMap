@@ -55,9 +55,9 @@
 
 `MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
 
-[RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面仍按本项目规则将已清零和空闲页归入未分配。解析并校验每个进程的 `PFNs` 列表（四字节页号、去重和范围），官方列表是跳过物理地址空洞的压缩物理范围索引；导入器按 `PhysRanges` 将其展开为本项目全局页索引，并与 `PfnDatabase` 归属交叉校验，冲突或越界即拒绝快照，不做猜测关联。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
+[RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面将已清零和空闲页归入未使用（Unused）。解析并校验每个进程的 `PFNs` 列表（四字节页号、去重和范围），官方列表是跳过物理地址空洞的压缩物理范围索引；导入器按 `PhysRanges` 将其展开为本项目全局页索引，并与 `PfnDatabase` 归属交叉校验，冲突或越界即拒绝快照，不做猜测关联。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
 
-[RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；已清零和空闲页分别恢复为 RAMMap 的 Zero/Free 用途编号；文件对象键是本次导出的临时键，低两位保留给标志；无路径的对象保留关联但不生成路径，同路径不同对象仍有独立编号。进程 `PFNs` 按物理范围拼接后的零基页索引导出，PoolInfo 有原始记录时按原样写入，否则写入空表，不构造逐页内核地址。导出后用 `RamMapImport.Open()` 回读并核对页数、用途/状态计数和进程 PFN 明细。进程 PFN 展开使用范围起点预计算和二分定位，跨物理空洞不会逐范围线性扫描。官方程序能读取此格式，但只有本项目记录过的字段可恢复。保留原始 `UseCounts` 和 `PageUseCounts` 供校验；实时和离线的用途表、总计、分布条及跳转均使用逐页分类。Zero、Free 是未分配行的两个独立状态，Standby 是备用状态，不是用途。
+[RamMapExport.cs](../src/AwA.RamMap/RamMapExport.cs) 输出 RAMMap 1.62 amd64 XML 1.0。范围、逐页分类、进程名和已保存文件路径均来自当前快照；已清零和空闲页按 1.62 实测写入用途 12，状态分别为 0、1；文件对象键是本次导出的临时键，低两位保留给标志；无路径的对象保留关联但不生成路径，同路径不同对象仍有独立编号。进程 `PFNs` 按物理范围拼接后的零基页索引导出，PoolInfo 有原始记录时按原样写入，否则写入空表，不构造逐页内核地址。导出后用 `RamMapImport.Open()` 回读并核对页数、用途/状态计数和进程 PFN 明细。进程 PFN 展开使用范围起点预计算和二分定位，跨物理空洞不会逐范围线性扫描。官方程序能读取此格式，但只有本项目记录过的字段可恢复。保留原始 `UseCounts` 和 `PageUseCounts` 供校验；实时和离线的用途表、总计、分布条及跳转均使用逐页分类。Zero、Free 是未使用行的两个独立状态，Standby 是备用状态，不是用途。
 
 [SnapshotFile.cs](../src/AwA.RamMap/SnapshotFile.cs) 以 `AwA-RamMap` 加版本字节 2 为文件头，随后为小端长度及 `System.Text.Json` 源生成的元数据（最多 64 MiB）、列数和各数据列。文件上限 4 GiB。保存使用当前快照，不重新采集；写入同目录临时文件后再替换目标。打开文件时校验版本、页大小、指标范围、优先级数组和行标识。使用 `Window.StorageProvider` 显示原生文件选择器。
 
@@ -70,7 +70,7 @@
 
 启动、刷新、清理后刷新和返回实时视图均通过 `MemorySnapshot.Capture` 在后台自动查询物理页。[MemoryPrivileges.cs](../src/AwA.RamMap/MemoryPrivileges.cs) 只在查询期间为临时令牌启用已有的 `SeProfileSingleProcessPrivilege` 和 `SeDebugPrivilege`，不另行请求提升。逐页查询失败时显示错误 Toast，并保留本次常规数据，不沿用旧页。打开快照只读取文件，不补采本机物理页。
 
-[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未分配统计。
+[PhysicalPages.cs](../src/AwA.RamMap/PhysicalPages.cs) 校验物理范围顺序、对齐和总页数后，按每批最多 8192 页调用 `NtQuerySystemInformation(SystemSuperfetchInformation)` 的 `SuperfetchPfnQuery`。布局参考 phnt 的 [ntpfapi.h](https://github.com/winsiderss/phnt/blob/master/ntpfapi.h) 和 [ntmmapi.h](https://github.com/winsiderss/phnt/blob/master/ntmmapi.h)。这是非公开 ABI，Windows 版本和安全策略可能影响结果。已清零页和空闲页按未使用统计。
 
 [PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性、2 字节归属索引和 6 字节可选位置列。物理页表另显示可可靠关联的 `Session` 和 `Private` 类型：私有页的会话来自所属进程，文件映射页显示 `Private=否`，内核及未知用途显示「—」。位置列按用途保存 `FILEOFFSET_INFORMATION.Offset`（页单位）、对齐的用户虚拟页号或大池分配的四字节标签。[PoolTags.cs](../src/AwA.RamMap/PoolTags.cs) 只在解码期间按 `SystemBigPoolInformation` 范围匹配，冲突、非打印标签或查询失败则显示未知。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
 

@@ -7,10 +7,11 @@ internal static partial class PhysicalPages
 {
     internal static readonly string[] States = ["已清零", "空闲", "备用", "已修改", "修改未写回", "损坏", "活动", "转换中"];
     internal static readonly string[] Uses = ["进程私有", "映射文件", "可共享", "页表", "分页池", "非分页池",
-        "系统 PTE", "会话私有", "元文件", "AWE", "驱动锁定", "内核栈", "未使用", "大页", "保留 1", "保留 2", "未分配"];
+        "系统 PTE", "会话私有", "元文件", "AWE", "驱动锁定", "内核栈", "未使用", "大页", "保留 1", "保留 2"];
 
     public static int State(byte flags) => flags >> 4;
-    public static int Use(byte flags) => State(flags) is 0 or 1 ? 16 : flags & 15;
+    // RAMMap 1.62 将 Zeroed 和 Free 均计入 Unused；旧版快照低四位可能仍为 0 或 1。
+    public static int Use(byte flags) => State(flags) is 0 or 1 ? 12 : flags & 15;
 
     public static int ValidateRanges(MemorySnapshot snapshot)
     {

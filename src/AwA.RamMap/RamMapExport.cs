@@ -27,7 +27,7 @@ internal static class RamMapExport
         for (int i = 0; i < pages.Count; i++)
         {
             int state = PhysicalPages.State(pages.Flags[i]);
-            int use = RamMapUse(pages.Flags[i]);
+            int use = PhysicalPages.Use(pages.Flags[i]);
             states[state]++;
             uses[use]++;
             cross[use * 8 + state]++;
@@ -118,7 +118,7 @@ internal static class RamMapExport
             for (ulong frame = range.Start / 4096; frame < end; frame++, index++)
             {
                 byte flags = pages.Flags[index];
-                int use = RamMapUse(flags);
+                int use = PhysicalPages.Use(flags);
                 ulong encoded = (ulong)((flags & 0x70) | use);
                 if (PhysicalPages.State(flags) == 2 && pages.Priority(index) is int priority) encoded |= (ulong)priority << 57;
                 ulong reference = 0;
@@ -163,12 +163,6 @@ internal static class RamMapExport
         return ToBytes(words);
     }
 
-    private static int RamMapUse(byte flags) => PhysicalPages.State(flags) switch
-    {
-        0 => 0, // Zero
-        1 => 1, // Free
-        _ => PhysicalPages.Use(flags)
-    };
 
     private static ulong ProcessKey(int pid) => 0x100000000UL + (uint)pid;
     // PFN 文件引用的低两位是标志，不能参与对象编号。

@@ -15,7 +15,7 @@ internal sealed partial class MainView
     ];
     private static readonly string[] DefaultUseColors = [
         "#4784d4", "#179884", "#a474c4", "#e4ae49", "#d97745", "#c05b83", "#6d80af", "#78ac55",
-        "#22a4c5", "#d45b4a", "#8a76c8", "#b48f5d", "#8d97a3", "#467567", "#6378b0", "#b2695e", "#91cbbc"
+        "#22a4c5", "#d45b4a", "#8a76c8", "#b48f5d", "#8d97a3", "#467567", "#6378b0", "#b2695e"
     ];
 
     private Div UsageDistribution(int[,] usage) => new()

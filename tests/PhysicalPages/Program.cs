@@ -97,7 +97,7 @@ var flags = Enumerable.Range(0, 4099).Select(i => (byte)(i is >= 512 and < 3584 
     : i % 3 == 0 ? 0x21 : i % 3 == 1 ? 0x61 : 0x60)).ToArray();
 var sparse = new PhysicalPageMap(flags, null);
 PhysicalRange[] ranges = [new(0, 512 * 4096), new(8192 * 4096, 3587 * 4096)];
-foreach (int use in new[] { -1, 0, 1, 16 })
+foreach (int use in new[] { -1, 0, 1, 12 })
 foreach (int state in new[] { -1, 1, 2, 6 })
 {
     var selection = new PageSelection(sparse, use, state);
@@ -277,7 +277,7 @@ try
     Check(PageDistribution.ByUse(usage, -1).Sum() == loaded.Count && PageDistribution.ByState(usage, -1).Sum() == loaded.Count,
         "全部分布不能重复计算合计行。");
     Check(PageDistribution.ByUse(usage, 2)[1] == 2 && PageDistribution.ByState(usage, 0)[6] == 2 &&
-        PageDistribution.ByUse(usage, 5).Sum() == 0 && PageDistribution.ByState(usage, 16)[1] == 1,
+        PageDistribution.ByUse(usage, 5).Sum() == 0 && PageDistribution.ByState(usage, 12)[1] == 1,
         "按用途或状态切片结果错误。");
     Check(owners[0] is { } first && first[6] == 1 && first.Sum() == 1 && owners[1] is null,
         "文件页、空闲页和无归属页不能计入私有页。");
@@ -384,7 +384,7 @@ static void TestRamMap()
                 Check(new PageSelection(data.PageMap, row.Use, state).Count == row.States[state], "用途单元格跳转错误。");
         }
         var unused = PageDistribution.Rows(new PhysicalPageMap([0x00, 0x11], null).CountByState(0).Usage).First();
-        Check(unused.Name == "未分配" && unused.States is [1, 1, 0, ..], "Zero/Free 应为未分配行的独立状态。");
+        Check(unused.Name == "未使用" && unused.States is [1, 1, 0, ..], "Zero/Free 应为未分配行的独立状态。");
         var poolInfo = new byte[32];
         BinaryPrimitives.WriteUInt32LittleEndian(poolInfo, 1);
         BinaryPrimitives.WriteUInt64LittleEndian(poolInfo.AsSpan(8), 0x8001);
@@ -426,9 +426,10 @@ static void TestRamMap()
         zeroFree.PageMap.Set(0, 0x00, 0, 0);
         zeroFree.PageMap.Set(1, 0x10, 0, 0);
         RamMapExport.Save(exported, zeroFree);
-        string zeroText = File.ReadAllText(exported);
-        Check(zeroText.Contains("<UseCounts>01000000000000000100000000000000", StringComparison.Ordinal),
-            "Zero/Free 用途编号没有按 RAMMap 格式导出。");
+        var normalized = SnapshotFile.Open(exported);
+        Check(normalized.RmpUseCounts![12] == 2 && normalized.RmpPageUseCounts![96] == 1 &&
+            normalized.RmpPageUseCounts[97] == 1 && normalized.PageMap!.Flags is [0x0c, 0x1c],
+            "Zero/Free 应按 RAMMap 1.62 的 Unused 用途和两个独立状态导出。");
         foreach (string invalid in new[] { xml.Replace("amd64", "x86"), xml.Replace("1.0", "2.0"), xml[..^12],
             xml.Replace(records, records[..^4]), xml.Replace(records, records + "00"),
             xml.Replace(records, records[..16] + hex(2) + records[32..]), xml.Replace(hex(matrix), hex(new ulong[128])),

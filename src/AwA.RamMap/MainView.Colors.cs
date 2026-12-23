@@ -22,12 +22,14 @@ internal sealed partial class MainView
             {
                 var result = new Palette();
                 if (Registry.GetValue(ColorKey, ColorValue, null) is string[] values &&
-                    values.Length == result.Groups.Sum(group => group.Length) &&
+                    (values.Length == result.Groups.Sum(group => group.Length) || values.Length == 27) &&
                     values.All(s => s.Length == 7 && s[0] == '#' && s.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0))
                 {
                     int start = 0;
                     foreach (var group in result.Groups)
                     {
+                        // 旧配置在概览色之前额外保存了“未分配”色。
+                        if (group == result.Overview) start = values.Length - group.Length;
                         Array.Copy(values, start, group, 0, group.Length);
                         start += group.Length;
                     }
