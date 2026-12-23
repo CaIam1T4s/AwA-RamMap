@@ -102,6 +102,8 @@ dotnet run --project tests/PhysicalPages
 dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 ```
 
+仓库的 GitHub Actions 使用 `windows-2025` 执行 x64 构建、离线回归和 `win-x64` Native AOT 发布；另使用 `windows-11-arm` 进行 `win-arm64` 编译探测。ARM64 工作流只验证纯 C#、UI 和 AOT 入口可编译，不执行物理页内部 ABI 采集，也不代表 ARM64 已获得产品支持。
+
 发布命令会按 Release 锁文件还原。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
 
 仅发布一个版本。[应用清单](src/AwA.RamMap/admin.manifest) 声明 `requireAdministrator`。管理员账户在系统策略允许时静默提升，否则 Windows 会显示 UAC 提示。应用不修改系统策略。请仅打开来源可信的快照。

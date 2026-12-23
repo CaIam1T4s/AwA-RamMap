@@ -12,6 +12,10 @@
 | [AwAUI.Arc.Themes.Corners](https://www.nuget.org/packages/AwAUI.Arc.Themes.Corners/0.1.17) | 0.1.17 | 全局使用官方 `HalfCorners()`（默认半径的 50%），自定义容器使用 6–8px，色标使用 2px |
 | [AwAUI.Arc](https://www.nuget.org/packages/AwAUI.Arc/0.1.17) | 0.1.17 | 聚合 Core、Primitives、Tables、Charts、Extras，C# 命名空间为 `AwA.Arc` |
 
+## GitHub Actions 架构探测
+
+`.github/workflows/build.yml` 在 `windows-2025` 上执行锁定还原、Debug 构建、离线回归和 `win-x64` Native AOT 发布；在 `windows-11-arm` 上执行 `win-arm64` 编译探测。ARM64 runner 只验证项目入口、UI 和纯 C# 代码能够编译，不执行 `NtQuerySystemInformation`、物理页采集或其他内部 ABI 路径。GitHub 提供 runner 不等于本项目已经支持该平台，真实 Windows 版本、内存布局和 ABI 仍需单独验证。
+
 ## 窗口与控件
 
 [Program.cs](../src/AwA.RamMap/Program.cs) 负责应用启动，[MainView.cs](../src/AwA.RamMap/MainView.cs) 负责主窗口布局和交互：
