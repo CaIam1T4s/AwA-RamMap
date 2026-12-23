@@ -27,7 +27,7 @@ internal sealed partial class MainView
                 SnapshotTables.StateOrder, () => _ = FilterPagesAsync(distributionUse, -1)),
             DistributionRow("用途分布", StateOptions, distributionState, value => distributionState = value,
                 PageDistribution.ByUse(usage, distributionState), PhysicalPages.Uses, palette.Uses,
-                Enumerable.Range(0, PhysicalPages.Uses.Length), () => _ = FilterPagesAsync(-1, distributionState))
+                PhysicalPages.VisibleUseIndices, () => _ = FilterPagesAsync(-1, distributionState))
         ]
     };
 

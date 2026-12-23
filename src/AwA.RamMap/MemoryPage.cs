@@ -150,14 +150,15 @@ internal sealed partial class SnapshotTables
         {
             var states = counts?.PrivateByProcess[index];
             int? pageTables = counts?.PageTables?[index];
-            int? assigned = pageTables is int table ? table + (states is not null ? states[6] + states[2] + states[3] : 0) : null;
+            int? modified = PageDistribution.ProcessModified(states);
+            int? assigned = PageDistribution.ProcessTotal(states, pageTables);
             return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.SessionId?.ToString() ?? "—", p.Id.ToString(),
-                tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(states?[3]),
+                tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(modified),
                 tables.PageSize(pageTables), tables.PageSize(assigned), processSize(p.WorkingSet), processSize(p.PrivateBytes),
                 processSize(p.PeakWorkingSet), tables.PageSize(states?.Sum()), tables.PageSize(states?[4]),
                 tables.PageSize(states?[7]), tables.PageSize(states?[5]));
         })];
-        tables.rows[MemoryPage.Ranges] = [.. snapshot.Ranges.Select(range =>
+        var rangeRows = snapshot.Ranges.Select(range =>
         {
             tables.RangeBytes += range.Length;
             var frames = range.Frames((ulong)m.PageSize);
@@ -166,7 +167,11 @@ internal sealed partial class SnapshotTables
                 frames is { } span ? (span.Last - span.First + 1).ToString("N0") : "—",
                 frames?.First.ToString() ?? "—", frames?.Last.ToString() ?? "—",
                 range.EndInclusive == ulong.MaxValue ? "—" : $"0x{range.EndInclusive + 1:X16}");
-        })];
+        }).ToList();
+        ulong totalPages = snapshot.Ranges.Aggregate<PhysicalRange, ulong>(0, (sum, range) => checked(sum + range.Length / (ulong)m.PageSize));
+        rangeRows.Add(MemoryPage.Ranges.Row("total", "总计", "—", "—", MemoryUnits.PreciseBytes(tables.RangeBytes, unit),
+            totalPages.ToString("N0"), "—", "—", "—"));
+        tables.rows[MemoryPage.Ranges] = [.. rangeRows];
         if (includeFileRows)
         {
             tables.filePages = FilePageTotals.Build(snapshot.PageMap);

@@ -63,7 +63,8 @@ internal sealed partial class MainView
     private static SelectOption[] FilterOptions(string all, string[] labels) =>
         [new("-1", all), .. labels.Select((label, i) => new SelectOption(i.ToString(), label))];
 
-    private static readonly SelectOption[] UseOptions = FilterOptions("全部用途", PhysicalPages.Uses);
+    private static readonly SelectOption[] UseOptions =
+        [new("-1", "全部用途"), .. PhysicalPages.VisibleUseIndices.Select(i => new SelectOption(i.ToString(), PhysicalPages.Uses[i]))];
     private static readonly SelectOption[] StateOptions = FilterOptions("全部状态", PhysicalPages.States);
 
     private static readonly SelectOption[] PriorityOptions = FilterOptions("全部优先级",

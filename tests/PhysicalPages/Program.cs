@@ -61,6 +61,7 @@ Check(RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative,
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 1) == 1 &&
     RamMapImport.ExpandCompressedIndex(holeRanges, holeStarts, holeCumulative, 3) == 3,
     "官方压缩 PFN 跨物理空洞展开错误。");
+Check(PhysicalPages.VisibleUseIndices.SequenceEqual(Enumerable.Range(0, 14)), "RAMMap 保留用途不应出现在筛选和分布控件。");
 Check(PageSort.Compare("—", "0") > 0 && PageSort.Compare("0", "—") < 0 &&
     PageSort.Compare("", "abc") > 0, "缺失值排序应置后。");
 string[] cells = ["—", "2", "10", "—", "2"];
@@ -262,6 +263,9 @@ try
     var (usage, owners, standby, tableCounts) = loaded.CountByState(2);
     Check(tableCounts is null, "未记录页表归属时不能补零。");
     Check(PageDistribution.PrivateCoverage(usage, owners) == (2, 1), "未归属的进程私有页不能分摊给进程。");
+    Check(PageDistribution.ProcessModified([1, 2, 3, 4, 5, 6, 7, 8]) == 9 &&
+        PageDistribution.ProcessTotal([1, 2, 3, 4, 5, 6, 7, 8], 10) == 29 &&
+        PageDistribution.ProcessTotal(null, 10) is null, "进程 Modified 或 Total 口径错误。");
     Check(standby is [1, 0, 0, 0, 0, 1, 0, 0], "逐页优先级汇总错误。");
     for (int level = 0; level < 8; level++)
     {

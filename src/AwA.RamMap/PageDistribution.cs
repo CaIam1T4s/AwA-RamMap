@@ -18,6 +18,12 @@ internal static class PageDistribution
     public static (int Total, int Assigned) PrivateCoverage(int[,] usage, int[]?[] byProcess) =>
         (ByState(usage, 0).Sum(), byProcess.Sum(states => states?.Sum() ?? 0));
 
+    public static int? ProcessModified(int[]? states) => states is { Length: > 4 } ? states[3] + states[4] : null;
+
+    public static int? ProcessTotal(int[]? states, int? pageTables) =>
+        states is { Length: > 6 } && pageTables is int tables
+            ? states[6] + states[2] + states[3] + states[4] + tables : null;
+
     public static int[] ByState(int[,] usage, int use)
     {
         int row = use < 0 ? usage.GetLength(0) - 1 : use;
