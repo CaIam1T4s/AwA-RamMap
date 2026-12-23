@@ -338,7 +338,8 @@ static void TestRamMap()
         RamMapExport.Save(exported, data);
         var rmp = SnapshotFile.Open(exported);
         Check(rmp.ImportedFromRamMap && rmp.PageMap!.Count == data.PageMap!.Count &&
-            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags), "RMP 导出后导入页数据错误。");
+            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags) && File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>", StringComparison.Ordinal),
+            "RMP 导出后导入页数据或进程 PFN 明细错误。");
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
             "RMP 转存丢失来源、路径或偏移。");

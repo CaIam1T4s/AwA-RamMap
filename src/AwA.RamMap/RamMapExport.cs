@@ -22,6 +22,7 @@ internal static class RamMapExport
         var fileKeys = new Dictionary<int, ulong>();
         if (pages.FilePaths is { } paths)
             for (int i = 0; i < paths.Length; i++) fileKeys[i + 1] = FileKey(i + 1);
+        var processPfns = BuildProcessPfns(pages, snapshot.Processes.Length);
 
         var states = new long[8];
         var uses = new long[16];
@@ -45,7 +46,7 @@ internal static class RamMapExport
                 writer.WriteAttributeString("Version", "1.0");
                 writer.WriteAttributeString("Architecture", "amd64");
                 writer.WriteElementString("PhysRanges", Hex(Ranges(snapshot.Ranges)));
-                WriteProcesses(writer, snapshot.Processes, processKeys);
+                WriteProcesses(writer, snapshot.Processes, processKeys, processPfns);
                 WriteFiles(writer, pages.FilePaths, fileKeys);
                 // PoolInfo is intentionally empty: page tags were saved, but their original virtual allocation bases were not.
                 writer.WriteElementString("PoolInfo", Hex(new byte[8]));
@@ -63,7 +64,7 @@ internal static class RamMapExport
         finally { File.Delete(temporary); }
     }
 
-    private static void WriteProcesses(XmlWriter writer, ProcessMemory[] processes, Dictionary<int, ulong> keys)
+    private static void WriteProcesses(XmlWriter writer, ProcessMemory[] processes, Dictionary<int, ulong> keys, List<uint>[] pfns)
     {
         writer.WriteStartElement("ProcessList");
         for (int i = 0; i < processes.Length; i++)
@@ -74,10 +75,19 @@ internal static class RamMapExport
             writer.WriteAttributeString("Name", process.Name);
             writer.WriteAttributeString("ProcessId", process.Id.ToString(CultureInfo.InvariantCulture));
             writer.WriteAttributeString("SessionId", process.SessionId?.ToString(CultureInfo.InvariantCulture) ?? uint.MaxValue.ToString(CultureInfo.InvariantCulture));
-            writer.WriteElementString("PFNs", string.Empty);
+            writer.WriteElementString("PFNs", Hex(pfns[i].ToArray()));
             writer.WriteEndElement();
         }
         writer.WriteEndElement();
+    }
+
+    private static List<uint>[] BuildProcessPfns(PhysicalPageMap pages, int processCount)
+    {
+        var result = Enumerable.Range(0, processCount).Select(_ => new List<uint>()).ToArray();
+        for (int i = 0; i < pages.Count; i++)
+            if (pages.ProcessIndex(i) is int owner && (uint)owner < (uint)result.Length)
+                result[owner].Add((uint)i);
+        return result;
     }
 
     private static void WriteFiles(XmlWriter writer, string?[]? paths, Dictionary<int, ulong> keys)
@@ -162,6 +172,12 @@ internal static class RamMapExport
     private static string Hex(ulong[] words) => Convert.ToHexString(ToBytes(words));
     private static string Hex(long[] values) => Hex(values.Select(value => (ulong)value).ToArray());
     private static string Hex(byte[] bytes) => Convert.ToHexString(bytes);
+    private static string Hex(uint[] values)
+    {
+        var bytes = new byte[values.Length * sizeof(uint)];
+        Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
+        return Hex(bytes);
+    }
     private static byte[] ToBytes(ulong[] words)
     {
         var bytes = new byte[words.Length * sizeof(ulong)];
