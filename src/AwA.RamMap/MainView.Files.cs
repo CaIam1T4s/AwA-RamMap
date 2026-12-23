@@ -247,6 +247,7 @@ internal sealed partial class MainView
                                 Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
                                 Children = ["返回文件摘要"], OnClick = _ => SwitchPage(MemoryPage.Files)
                             },
+                        summary ? MultiSelectToggle() : new Div(),
                         !summary && selectedFile is { } path && fileTree.Length > 0 ? new Button
                         {
                             Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Disabled = busy,

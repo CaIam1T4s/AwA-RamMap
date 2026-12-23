@@ -230,24 +230,7 @@ internal sealed partial class MainView
                 }]
             });
         }
-        if (multiSelectTables)
-        {
-            children.Add(new Button
-            {
-                Size = ControlSize.Small, Variant = ButtonVariant.Secondary,
-                Children = ["退出多选"], OnClick = _ => { multiSelectTables = false; ResetTableSelection(); Invalidate(); }
-            });
-            if (selectedTableIds.Count > 0)
-                children.Add(new Badge { Children = [$"已选 {selectedTableIds.Count} 行"] });
-        }
-        else if (current != MemoryPage.Pages)
-        {
-            children.Add(new Button
-            {
-                Size = ControlSize.Small, Variant = ButtonVariant.Ghost,
-                Children = ["多选"], OnClick = _ => { multiSelectTables = true; ResetTableSelection(); Invalidate(); }
-            });
-        }
+        if (current != MemoryPage.Pages) children.Add(MultiSelectToggle());
         if (query.Length > 0)
         {
             children.Add(new Badge { Children = [$"{hits.Length} 项"] });
@@ -282,6 +265,15 @@ internal sealed partial class MainView
             Children = [.. children]
         };
     }
+
+    private Node MultiSelectToggle() => multiSelectTables
+        ? new Div { Style = "display:flex;align-items:center;gap:4px;", Children = [
+            new Button { Size = ControlSize.Small, Variant = ButtonVariant.Secondary, Children = ["退出多选"],
+                OnClick = _ => { multiSelectTables = false; ResetTableSelection(); Invalidate(); } },
+            selectedTableIds.Count > 0 ? new Badge { Children = [$"已选 {selectedTableIds.Count} 行"] } : new Div()
+        ] }
+        : new Button { Size = ControlSize.Small, Variant = ButtonVariant.Ghost, Children = ["多选"],
+            OnClick = _ => { multiSelectTables = true; ResetTableSelection(); Invalidate(); } };
 
     private TableRow[] UsageRows()
     {
