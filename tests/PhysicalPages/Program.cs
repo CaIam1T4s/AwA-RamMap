@@ -387,7 +387,8 @@ static void TestRamMap()
     {
         File.WriteAllText(path, xml);
         var data = SnapshotFile.Open(path);
-        Check(data.ImportedFromRamMap && data.Memory.PhysicalTotal == 2 && data.Memory.PhysicalAvailable == 1 &&
+        Check(data.ImportedFromRamMap && data.RmpFormatVersion == "1.0" && data.RmpArchitecture == "amd64" && data.RmpPageCount == 2 &&
+            data.Memory.PhysicalTotal == 2 && data.Memory.PhysicalAvailable == 1 &&
             data.Lists!.Standby[4] == 1 && data.Lists.Repurposed[0] == 789 && data.Processes[0].SessionId is null &&
             data.PageMap!.ProcessIndex(0) == 0 && data.PageMap.VirtualAddress(0) == 0x123000 &&
             data.RmpUseCounts is [1, 1, 0, ..] && data.RmpPageUseCounts is { Length: 128 } && data.WorkingSets is null,
@@ -472,7 +473,7 @@ static void TestRamMap()
         Check(normalized.RmpUseCounts![12] == 2 && normalized.RmpPageUseCounts![96] == 1 &&
             normalized.RmpPageUseCounts[97] == 1 && normalized.PageMap!.Flags is [0x0c, 0x1c],
             "Zero/Free 应按 RAMMap 1.62 的 Unused 用途和两个独立状态导出。");
-        foreach (string invalid in new[] { xml.Replace("amd64", "x86"), xml.Replace("1.0", "2.0"), xml[..^12],
+        foreach (string invalid in new[] { xml.Replace("amd64", "x86"), xml.Replace("1.0", "2.0"), xml.Replace("Application=\"RamMap\"", "Application=\"Other\""), xml[..^12],
             xml.Replace(records, records[..^4]), xml.Replace(records, records + "00"),
             xml.Replace(records, records[..16] + hex(2) + records[32..]), xml.Replace(hex(matrix), hex(new ulong[128])),
             "<!DOCTYPE root [<!ENTITY x 'x'>]>" + xml })

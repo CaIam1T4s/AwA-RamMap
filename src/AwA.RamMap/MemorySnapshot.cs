@@ -28,6 +28,9 @@ internal sealed record MemorySnapshot(DateTime CapturedAt, PerformanceInfo Memor
     public string? FileDataMessage { get; init; }
     public FileWorkingSets? WorkingSets { get; init; }
     public bool ImportedFromRamMap { get; init; }
+    public string? RmpFormatVersion { get; init; }
+    public string? RmpArchitecture { get; init; }
+    public int? RmpPageCount { get; init; }
     public long[]? RmpUseCounts { get; init; }
     public long[]? RmpStandby { get; init; }
     public long[]? RmpPageUseCounts { get; init; }

@@ -22,9 +22,13 @@ internal static class RamMapImport
         });
         try
         {
-            if (!xml.IsStartElement("root") || xml.GetAttribute("Application") != "RamMap" ||
-                xml.GetAttribute("Version") != "1.0" || xml.GetAttribute("Architecture") != "amd64")
-                throw new InvalidDataException("仅支持 RAMMap 1.0 格式的 amd64 快照。");
+            if (!xml.IsStartElement("root")) throw new InvalidDataException("RMP 根元素缺失。");
+            string? application = xml.GetAttribute("Application");
+            string? version = xml.GetAttribute("Version");
+            string? architecture = xml.GetAttribute("Architecture");
+            if (application != "RamMap") throw new InvalidDataException($"不支持的 RMP 应用：{application ?? "未提供"}。");
+            if (version != "1.0") throw new InvalidDataException($"不支持的 RAMMap RMP 版本：{version ?? "未提供"}。");
+            if (architecture != "amd64") throw new InvalidDataException($"不支持的 RAMMap RMP 架构：{architecture ?? "未提供"}。");
             xml.ReadStartElement("root");
             var ranges = ReadRanges(xml);
             var owners = new Dictionary<ulong, ushort>();
@@ -40,6 +44,7 @@ internal static class RamMapImport
                 null, processes, ranges, null) { ImportedFromRamMap = true, Source = "rammap-rmp",
                 PageDataMessage = "物理页来自官方 RAMMap RMP。系统性能计数和工作集未由此格式提供。",
                 FileDataMessage = "文件路径来自官方 RMP 的 FileList；当前进程映射工作集未由此格式提供。",
+                RmpFormatVersion = version, RmpArchitecture = architecture,
                 RmpUseCounts = Words(uses, 16), RmpPageUseCounts = Words(cross, 128) };
             int count = PhysicalPages.ValidateRanges(snapshot);
             if (stream.Length < (HeaderSize + count * (long)RecordSize) * 2) throw Invalid("PfnDatabase 长度");
@@ -187,7 +192,7 @@ internal static class RamMapImport
         var memory = snapshot.Memory;
         memory.PhysicalTotal = count;
         memory.PhysicalAvailable = lists[0] + lists[1] + lists[2];
-        return snapshot with { PageMap = pages, Memory = memory, RmpStandby = sampledStandby,
+        return snapshot with { PageMap = pages, Memory = memory, RmpPageCount = count, RmpStandby = sampledStandby,
             Lists = new(lists[0], lists[1], lists[3], lists[4], lists[5], standby, repurposed) };
 
         void ReadExactly(int length)
