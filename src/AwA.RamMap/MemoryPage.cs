@@ -24,8 +24,8 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public static readonly MemoryPage Overview = new("使用统计",
         ("内存指标", 130), ("大小 (MiB)", 130), ("页数", 112));
     public static readonly MemoryPage Processes = new("进程",
-        ("进程名称", 155), ("会话 ID", 100), ("PID", 84), ("私有活动 (MiB)", 140), ("私有备用 (MiB)", 140),
-        ("私有已修改 (MiB)", 152), ("页表 (MiB)", 128), ("已归属合计 (MiB)", 158), ("工作集 (MiB)", 148),
+        ("进程名称", 155), ("会话 ID", 100), ("PID", 84), ("私有 (MiB)", 140), ("备用 (MiB)", 140),
+        ("已修改 (MiB)", 152), ("页表 (MiB)", 128), ("合计 (MiB)", 158), ("工作集 (MiB)", 148),
         ("私有提交 (MiB)", 162), ("峰值工作集 (MiB)", 182), ("私有物理 (MiB)", 162),
         ("私有修改未写回 (MiB)", 208), ("私有转换中 (MiB)", 182), ("私有损坏 (MiB)", 162));
     public static readonly MemoryPage Priority = new("优先级摘要",
@@ -150,7 +150,7 @@ internal sealed partial class SnapshotTables
         {
             var states = counts?.PrivateByProcess[index];
             int? pageTables = counts?.PageTables?[index];
-            int? assigned = pageTables + (states?.Sum() ?? 0);
+            int? assigned = pageTables is int table ? table + (states is not null ? states[6] + states[2] + states[3] : 0) : null;
             return MemoryPage.Processes.Row(p.Id.ToString(), p.Name, p.SessionId?.ToString() ?? "—", p.Id.ToString(),
                 tables.PageSize(states?[6]), tables.PageSize(states?[2]), tables.PageSize(states?[3]),
                 tables.PageSize(pageTables), tables.PageSize(assigned), processSize(p.WorkingSet), processSize(p.PrivateBytes),
