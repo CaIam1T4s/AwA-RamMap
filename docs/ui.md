@@ -53,7 +53,7 @@
 
 ## 数据视图
 
-`MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
+`MainView.RunAsync` 串行处理刷新、打开、保存、物理页采集和清理。刷新和打开使用 `CancellationTokenSource`，右下角进度 Toast 提供「取消」动作；取消只在后台阶段边界生效，系统采集或原子写入已开始时不强行终止，完成后丢弃结果并保留原视图。执行期间刷新按钮使用 `IsLoading` 并禁用。操作提示统一使用右下角的 `ToastStack`，不替换底栏数据来源。结束或取消时仅移除该操作的进度提示；保存和清理成功提示自动消失，错误提示设置 `DurationMs = 0`，切换页签、刷新或等待超过 5 秒后仍保留，直至用户手动关闭。帮助菜单通过 `Dialog` 显示关于信息。后台调用 [MemorySnapshot.Capture](../src/AwA.RamMap/MemorySnapshot.cs) 或读取文件后，使用同一个 `SnapshotTables.FromSnapshot` 构建各页数据。UI 调度器一次性替换数据，取消或失败时保留上次结果。
 
 [RamMapImport.cs](../src/AwA.RamMap/RamMapImport.cs) 只读导入经 RAMMap 1.62 实测的 amd64 XML 1.0 布局。通过 `XmlReader` 禁用 DTD 和外部解析，分批解码 `PfnDatabase`，核对范围、页号、8 个状态、16 个原始用途及 128 个交叉计数。原始用途校验后，界面将已清零和空闲页归入未使用（Unused）。解析并校验每个进程的 `PFNs` 列表（四字节页号、去重和范围），官方列表是跳过物理地址空洞的压缩物理范围索引；导入器按 `PhysRanges` 将其展开为本项目全局页索引，并与 `PfnDatabase` 归属交叉校验，冲突或越界即拒绝快照，不做猜测关联。只使用文件中的归属与大池记录，不保留对象键、内核指针或重复 PFN 索引。另存 `.awaram` 保留导入标识和原文件修改时间。可用 `dotnet run --project tests/PhysicalPages -- <本地样本.rmp>` 核对页数和解析覆盖率，不提交真实样本。
 

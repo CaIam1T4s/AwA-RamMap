@@ -14,6 +14,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private SnapshotTables? tables;
     private enum Operation { Refresh, Open, Save, ExportRmp }
     private bool busy;
+    private CancellationTokenSource? operationCancellation;
     private readonly ToastStore notifications = new();
     private string? snapshotName = Path.GetFileName(startupSnapshot);
     private bool showAbout;
@@ -124,6 +125,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         bool includeFiles = current.IsFilePage || previous?.WorkingSets is not null;
         if (action == Operation.Save && previous is null) return;
         busy = true;
+        CancellationTokenSource? cancellation = action is Operation.Refresh or Operation.Open ? new() : null;
+        operationCancellation = cancellation;
+        CancellationToken token = cancellation?.Token ?? CancellationToken.None;
         string label = cleanup is null ? action switch
         {
             Operation.Open => "打开快照", Operation.Save => "保存快照", Operation.ExportRmp => "导出 RMP",
@@ -131,7 +135,9 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         } : $"清空{cleanup.Name}";
         var progress = notifications.Show(new ToastOptions
         {
-            Title = $"正在{label}…", DurationMs = 0, Dismissible = false
+            Title = $"正在{label}…", DurationMs = 0, Dismissible = false,
+            ActionLabel = cancellation is null ? null : "取消",
+            OnAction = cancellation is null ? null : CancelOperation
         });
         Invalidate();
 
@@ -139,17 +145,18 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         string? source = null;
         string? success = null;
         string? failure = null;
+        bool cancelled = false;
         try
         {
             if (action == Operation.Refresh)
             {
                 if (cleanup is not null)
                 {
-                    await Task.Run(() => MemoryCleanup.Execute(cleanup.Command));
+                    await Task.Run(() => { token.ThrowIfCancellationRequested(); MemoryCleanup.Execute(cleanup.Command); }, token);
                     success = $"已执行：{label}";
                     label = "清空后重新采集";
                 }
-                next = await Task.Run(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles), includeFiles, settings.Unit));
+                next = await RunCancellable(() => SnapshotTables.FromSnapshot(MemorySnapshot.Capture(includeFiles), includeFiles, settings.Unit), token);
                 if (next.Snapshot.PageError is { } error)
                     failure = $"物理页采集失败，已更新常规数据：{error}";
             }
@@ -185,11 +192,15 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     var path = openPath ?? (await storage!.OpenFileAsync(options))?.Path;
                     if (path is not null)
                     {
-                        next = await Task.Run(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path), unit: settings.Unit));
+                        next = await RunCancellable(() => SnapshotTables.FromSnapshot(SnapshotFile.Open(path), unit: settings.Unit), token);
                         source = Path.GetFileName(path);
                     }
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
         }
         catch (Exception ex)
         {
@@ -198,8 +209,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
 
         dispatcher.Post(() =>
         {
-            if (!IsMounted) return;
-            if (next is not null)
+            if (!IsMounted) { cancellation?.Dispose(); return; }
+            if (next is not null && !cancelled)
             {
                 if (!string.Equals(source, snapshotName, StringComparison.OrdinalIgnoreCase)) expandedFileStates.Clear();
                 tables = next;
@@ -219,13 +230,29 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 SetBatch(0);
             }
             busy = false;
+            if (ReferenceEquals(operationCancellation, cancellation)) operationCancellation = null;
+            cancellation?.Dispose();
             notifications.Dismiss(progress);
             if (success is not null) notifications.Show(success, tone: ToastTone.Success);
+            if (cancelled) notifications.Show("已取消当前操作", tone: ToastTone.Info);
             if (failure is not null) notifications.Show(failure, tone: ToastTone.Danger, durationMs: 0);
             if (next?.Snapshot.PageMap?.FilePathError is { } fileError)
                 notifications.Show(fileError, tone: ToastTone.Danger, durationMs: 0);
             Invalidate();
         });
+    }
+
+    private void CancelOperation() => operationCancellation?.Cancel();
+
+    private static async Task<T> RunCancellable<T>(Func<T> operation, CancellationToken token)
+    {
+        return await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            T result = operation();
+            token.ThrowIfCancellationRequested();
+            return result;
+        }, token);
     }
 
     private string Status()
