@@ -74,6 +74,8 @@
 
 [PhysicalPageMap.cs](../src/AwA.RamMap/PhysicalPageMap.cs) 按列存储每页 1 字节分类、1 字节属性、2 字节归属索引和 6 字节可选位置列。物理页表另显示可可靠关联的 `Session` 和 `Private` 类型：私有页的会话来自所属进程，文件映射页显示 `Private=否`，内核及未知用途显示「—」。位置列按用途保存 `FILEOFFSET_INFORMATION.Offset`（页单位）、对齐的用户虚拟页号或大池分配的四字节标签。[PoolTags.cs](../src/AwA.RamMap/PoolTags.cs) 只在解码期间按 `SystemBigPoolInformation` 范围匹配，冲突、非打印标签或查询失败则显示未知。属性包含备用页优先级和映射页的映像标记。[PageOwners.cs](../src/AwA.RamMap/PageOwners.cs) 使用 `SuperfetchPrivSourceQuery` 关联私有页与进程表；映射页按文件对象在快照内编号。两个索引空间独立，各支持 65,535 个编号。无法解析或超出容量时索引为 0，界面显示「—」。不把内核指针、原始对象键或页内容写入快照。
 
+[FileInfoStatus.cs](../src/AwA.RamMap/FileInfoStatus.cs) 检测 `\\?\GLOBALROOT\Device\FileInfo` 设备，GUI 在「设置 → FileInfo 路径驱动状态」显示错误码和服务管理器入口。应用不自动安装、启用或修改 FileInfo 服务。
+
 [PageFileNames.cs](../src/AwA.RamMap/PageFileNames.cs) 通过 `FileInfo` 只读查询文件名，结构参考 [MemInfo](https://github.com/zodiacon/WindowsInternals/tree/master/MemInfo)。仅接受已验证的 x64 日志布局 13，限制缓冲区为 32 MiB。核对对象键、卷键与卷序号，按 `QueryDosDeviceW` 结果转换盘符；对象键冲突、记录缺失或接口不兼容时不推测路径。验证时对照系统 DLL 路径，检查物理页路径排序、旧快照及截断记录。文件名查询与 PFN 枚举非原子，路径只供分析，应用不打开这些文件。
 
 `.awaram` 以可选的 `PageFilePaths` 数组按文件对象编号记录路径，未解析项为 `null`。新版逐列按 1 MiB 分块写入 Brotli，每块前置小端压缩长度，按物理范围校验解码长度，并拒绝尾随数据。兼容旧版 16 MiB JSON 文件及其中的 `CompressedPages` 和 `CompressedPageDetails`。仅有分类的旧快照仍可查看。可运行 [离线测试](../tests/PhysicalPages/Program.cs) 检查进程与文件归属、优先级、旧数据兼容性和无效索引拒绝逻辑。
