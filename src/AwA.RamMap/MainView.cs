@@ -528,6 +528,11 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         new Div { Children = [$"可用 {tables.Size(m.PhysicalAvailable * m.PageSize)} {tables.UnitLabel}"] }
                     ]
                 },
+                snapshot.ImportedFromRamMap ? new Div
+                {
+                    Class = "text-secondary text-xs", Style = "padding:2px 0 4px;",
+                    Children = [snapshot.PageDataMessage ?? "用途统计来自官方 RAMMap 文件；缺失的系统性能字段显示为未知。"]
+                } : new Div(),
                 showUsage && tables.UsageCounts is { } usage ? UsageDistribution(usage) : Distribution(snapshot.Lists, ratio),
                 TableFindToolbar(true),
                 table
