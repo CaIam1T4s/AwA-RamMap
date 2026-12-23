@@ -376,12 +376,32 @@ static void TestRamMap()
         RamMapExport.Save(exported, data);
         var rmp = SnapshotFile.Open(exported);
         Check(rmp.ImportedFromRamMap && rmp.PageMap!.Count == data.PageMap!.Count &&
-            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags) && File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>", StringComparison.Ordinal) &&
+            rmp.PageMap.Flags.SequenceEqual(data.PageMap.Flags) && rmp.PageMap.FilePath(1) == @"C:\A&B.dll" &&
+            rmp.PageMap.IsImage(1) == true && rmp.PageMap.FileOffset(1) == 0x9000 && rmp.PageMap.Priority(1) == 4 &&
+            rmp.PageMap.ProcessIndex(0) == 0 && rmp.PageMap.VirtualAddress(0) == 0x123000 &&
+            rmp.Lists!.Repurposed.SequenceEqual(data.Lists!.Repurposed) && File.ReadAllText(exported).Contains("<PFNs>00000000</PFNs>", StringComparison.Ordinal) &&
             File.ReadAllText(exported).Contains("<PoolInfo>0100000000000000018000000000000000200000000000005465737400000000</PoolInfo>", StringComparison.Ordinal),
             "RMP 导出后导入页数据或进程 PFN 明细错误。");
         var again = SnapshotFile.Open(converted);
         Check(again.ImportedFromRamMap && again.PageMap!.FilePath(1) == @"C:\A&B.dll" && again.PageMap.FileOffset(1) == 0x9000,
             "RMP 转存丢失来源、路径或偏移。");
+        var objects = PhysicalPageMap.Create(5);
+        objects.FilePaths = [@"C:\same.dll", @"C:\same.dll", null];
+        objects.Set(0, 0x61, 0, 1);
+        objects.Set(1, 0x21, 15, 2);
+        objects.Set(2, 0x31, 0, 3);
+        objects.Set(3, 0x61, 8, 0);
+        objects.Set(4, 0x61, 0, 1);
+        objects.SetLocation(4, 123);
+        RamMapExport.Save(exported, data with { PageMap = objects, Ranges = [new(4096, 5 * 4096)],
+            Memory = new PerformanceInfo { PageSize = 4096, PhysicalTotal = 5 } });
+        var restored = SnapshotFile.Open(exported).PageMap!;
+        for (int i = 0; i < objects.Count; i++)
+            Check(restored.FileGroup(i) == objects.FileGroup(i) && restored.FilePath(i) == objects.FilePath(i) &&
+                restored.FileOffset(i) == objects.FileOffset(i) && restored.IsImage(i) == objects.IsImage(i) &&
+                restored.Priority(i) == objects.Priority(i), "文件对象键覆盖标志位，或无路径对象丢失。");
+        Check(FilePageTotals.Build(restored)[@"C:\same.dll"] is { Total: 3, Objects.Count: 2 },
+            "同路径不同文件对象往返后不应合并对象或重复计算物理页。");
         var zeroFree = data with { PageMap = PhysicalPageMap.Create(2) };
         zeroFree.PageMap.Set(0, 0x00, 0, 0);
         zeroFree.PageMap.Set(1, 0x10, 0, 0);

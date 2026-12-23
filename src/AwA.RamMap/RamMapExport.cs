@@ -19,9 +19,6 @@ internal static class RamMapExport
         pages.Validate(snapshot);
         var processKeys = snapshot.Processes.Select((process, index) => (Index: index, Key: ProcessKey(process.Id)))
             .ToDictionary(item => item.Index, item => item.Key);
-        var fileKeys = new Dictionary<int, ulong>();
-        if (pages.FilePaths is { } paths)
-            for (int i = 0; i < paths.Length; i++) fileKeys[i + 1] = FileKey(i + 1);
         var processPfns = BuildProcessPfns(pages, snapshot.Processes.Length);
 
         var states = new long[8];
@@ -47,13 +44,13 @@ internal static class RamMapExport
                 writer.WriteAttributeString("Architecture", "amd64");
                 writer.WriteElementString("PhysRanges", Hex(Ranges(snapshot.Ranges)));
                 WriteProcesses(writer, snapshot.Processes, processKeys, processPfns);
-                WriteFiles(writer, pages.FilePaths, fileKeys);
+                WriteFiles(writer, pages.FilePaths);
                 writer.WriteElementString("PoolInfo", Hex(pages.PoolInfo ?? new byte[8]));
                 writer.WriteElementString("ListCounts", Hex(states));
                 writer.WriteElementString("UseCounts", Hex(uses));
                 writer.WriteElementString("PageUseCounts", Hex(cross));
                 writer.WriteStartElement("PfnDatabase");
-                WriteDatabase(writer, snapshot, pages, processKeys, fileKeys);
+                WriteDatabase(writer, snapshot, pages, processKeys);
                 writer.WriteEndElement();
                 writer.WriteEndElement();
                 writer.Flush();
@@ -89,7 +86,7 @@ internal static class RamMapExport
         return result;
     }
 
-    private static void WriteFiles(XmlWriter writer, string?[]? paths, Dictionary<int, ulong> keys)
+    private static void WriteFiles(XmlWriter writer, string?[]? paths)
     {
         writer.WriteStartElement("FileList");
         if (paths is not null)
@@ -97,7 +94,7 @@ internal static class RamMapExport
                 if (paths[i] is { } path)
                 {
                     writer.WriteStartElement("File");
-                    writer.WriteAttributeString("Key", Signed(keys[i + 1]).ToString(CultureInfo.InvariantCulture));
+                    writer.WriteAttributeString("Key", Signed(FileKey(i + 1)).ToString(CultureInfo.InvariantCulture));
                     writer.WriteAttributeString("Path", path);
                     writer.WriteEndElement();
                 }
@@ -105,7 +102,7 @@ internal static class RamMapExport
     }
 
     private static void WriteDatabase(XmlWriter writer, MemorySnapshot snapshot, PhysicalPageMap pages,
-        Dictionary<int, ulong> processKeys, Dictionary<int, ulong> fileKeys)
+        Dictionary<int, ulong> processKeys)
     {
         var header = new ulong[24];
         header[0] = 0x100000001UL;
@@ -134,8 +131,9 @@ internal static class RamMapExport
                 else if (use == 1)
                 {
                     if (pages.FileOffset(index) is ulong offset) encoded |= ((offset >> 12) & KeyMask) << 9;
-                    if (pages.FileGroup(index) is int group && pages.FilePath(index) is not null && fileKeys.TryGetValue(group, out ulong fileKey))
-                        reference = fileKey | (pages.IsImage(index) == true ? 1UL : 0UL);
+                    // 路径缺失不代表文件对象不存在；映像标志也独立于对象归属。
+                    if (pages.FileGroup(index) is int group) reference = FileKey(group);
+                    if (pages.IsImage(index) == true) reference |= 1UL;
                 }
                 int slot = count++ * 3;
                 block[slot] = encoded;
@@ -173,7 +171,8 @@ internal static class RamMapExport
     };
 
     private static ulong ProcessKey(int pid) => 0x100000000UL + (uint)pid;
-    private static ulong FileKey(int group) => 0x200000000UL + (uint)group;
+    // PFN 文件引用的低两位是标志，不能参与对象编号。
+    private static ulong FileKey(int group) => 0x200000000UL + ((ulong)group << 2);
     private static long Signed(ulong value) => unchecked((long)value);
     private static string Hex(ulong[] words) => Convert.ToHexString(ToBytes(words));
     private static string Hex(long[] values) => Hex(values.Select(value => (ulong)value).ToArray());
