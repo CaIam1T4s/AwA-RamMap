@@ -1,151 +1,144 @@
 # AwA-RamMap
 
-面向 Windows x64 的轻量内存分析与管理工具，功能规划参考 [Microsoft Sysinternals RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap)。使用纯 C# 编写界面与应用逻辑，通过 .NET Native AOT 发布。
+AwA-RamMap 是一个面向 Windows x64 的内存分析与管理工具，参考 Microsoft Sysinternals RAMMap，使用纯 C#、.NET 10、AwAUI 和 AwAUI.Arc 构建，并以 Native AOT 发布。它将实时内存采集、物理页分析、文件映射、内存池、离线快照和 RAMMap RMP 互操作集中在一个紧凑的桌面界面中。
 
-启动时在后台自动采集本机数据和物理页。实时视图按 `F5`、点击右下角「刷新」或选择「文件 → 刷新」可一起更新。离线查看时 `F5` 不会返回实时视图。在分析页按 `Ctrl+F` 可聚焦当前表格查找框或现有的进程、文件筛选框。普通表格和文件明细进程表支持 F3/Shift+F3 与上一项/下一项导航；物理页也支持范围、偏移和标签查找；左键选中页后右键可复制当前页或完整路径。点击表头文字排序，拖动表头右边缘改变列宽，其余弹性列自动分配剩余空间。普通表格和文件摘要支持左键选中行后右键复制当前行、当前表格或完整路径；普通表格工具栏“多选”启用 Arc 原生多行选择后，可复制全部选中行；每个表格单独保存多选记录，筛选后自动移除不可见行；本地完整路径还可从右键菜单打开所在文件夹；`Ctrl+C` 复制选中行，剪贴板被其他程序暂时占用时会自动重试。表格排序、单位切换或刷新重建后按行 ID 恢复选中记录。文件树会同时恢复状态分支和分页位置。打开、刷新和 RMP 解析显示可取消的后台进度提示；打开或导出快照时显示元数据、物理页分类、属性和位置等阶段百分比。系统采集或原子写入已经开始后，取消请求会在阶段结束时丢弃结果，不替换当前视图。窗口尺寸和位置、上次页签、各表列宽、列显示状态、排序和 MiB/GiB 显示单位会按当前 Windows 用户保存。可在「设置」中切换 MiB/GiB。可在「设置 → 显示列」里选择页面并勾选列，至少保留一列；隐藏当前排序列会清除该表的列排序。离开最后一块屏幕的旧窗口位置会移回主屏幕可见区域。普通表格查找和物理页查找后都可用「上一个／下一个」按钮、`F3` 或 `Shift+F3` 循环定位并选中匹配行；物理页跨分组时自动翻页滚动。窗口最小可缩至 [560 × 520](docs/overview-compact.png)，宽表可横向滚动。当前支持以下只读分析：
+## 当前状态
 
-- **使用统计**：已用、备用、已清零和空闲内存分布，页面列表、系统缓存、内核池和提交量。
-- **进程**：PID、会话 ID、工作集、私有提交和峰值工作集，采集物理页后还可横向滚动查看私有物理内存及各状态容量，默认按工作集降序排列。未筛选时显示全部进程私有页的已归属和未归属页数；进程列按 RAMMap 的 Private、Standby、Modified、Page Table、Total 口径排列，Modified 合并 ModifiedNoWrite，Total 只求和这四列；额外列保留工作集、提交量和私有状态明细。页表单独按逐页进程键统计，点击页表容量可查看对应物理页，不包含共享工作集。快照无页表归属信息时页表和合计显示「—」。右上角可按名称筛选（忽略大小写），输入纯数字时精确匹配 PID。刷新或打开快照会保留筛选条件，点击搜索框内的清除按钮恢复全部进程。有物理页归属数据时，点击进程行可查看该进程的私有物理页，再按页面状态筛选。点击「PID ×」取消进程限定并保留状态条件。
-- **优先级摘要**：查看 0–7 级备用内存大小、页数、备用占比和累计重新分配页数及容量，以及各级合计。累计重新分配值不是当前驻留容量。点击某一级进入对应备用页，或点击「全部备用页」。官方 RMP 优先显示文件头的优先级采样，另列逐页备用页数；两者可能因采样时刻不同而有差异。跳转以逐页结果为准。缺少文件头采样时优先使用逐页统计；仅有系统列表计数时只能查看摘要。
-- **物理页**：查看物理地址、页框号、用途和页面状态，以及备用页优先级、可识别的私有页和页表页所属进程、PID、会话和 `Private` 类型、映射页文件对象编号；用途筛选只显示 RAMMap 定义的 14 个用途，保留槽位仅用于文件校验、映像标记、文件偏移、私有页用户虚拟地址、可识别的大池分配标签及完整路径。采集后或打开含物理页的快照后，右上角按用途和状态组合筛选全部物理页。点击任意表头对全部匹配页排序，依次切换升序、降序和恢复物理地址顺序。每组最多 256 页，支持翻页和组号跳转。排序或更改条件后返回第一组，选择「全部用途」和「全部状态」可清除用途、状态及其附属条件。选择备用优先级自动限定为备用页，选择映像或非映像自动限定为映射文件。切换到其他状态或用途会分别解除对应的优先级或映像限定。
-- **物理范围**：Windows 物理内存映射的起止地址、大小、页数和首尾页框号，并显示官方风格的 Total 行；默认结束地址和尾页框均包含在范围内，另列官方 RAMMap 使用的不含末端地址及范围合计。有物理页数据时，可点击范围查看其中的全部物理页。
-- **内存池**：按 Pool Tag 汇总大池分配。页面顶部显示 PoolInfo 原始记录、有效记录、无效记录、重叠记录和索引范围数量，区分没有原始记录、原始数据损坏以及无法关联物理页的情况。点击「分配记录数」查看每条分配的起始虚拟地址、字节数和分页类型，点击行内其他位置按标签查看物理页。标签相同不代表属于同一条分配。
-- **文件摘要与文件详细信息**：首次进入文件页时刷新并采集可访问进程的文件映射，之后刷新也会更新文件数据。可按文件名或路径筛选，点击文件查看「物理页合计 → 文件对象 → 页面状态 → 物理地址」树形明细。展开状态后按文件偏移升序显示逐页地址、偏移和映像类型，每组最多 256 页。点击物理页列表中有完整路径的映射页可反查该文件，沿用当前快照，不触发重新采集。点击「查看物理页」可按完整路径查看所有关联对象的逐页记录，再按状态筛选或排序；点击文件名旁的 × 解除限定。文件摘要按路径自然顺序显示，按 PFN 统计唯一物理页，并列出文件对象数；文件详细信息按进程名称和 PID 自然顺序显示。切换页签或从物理页反查后恢复当前文件的展开节点。映射工作集按进程统计驻留页数和不同分配基址的视图数；「多进程共享引用」只计 `ShareCount > 1` 的驻留引用，同一物理页可重复出现，不等于唯一共享物理容量。旧快照缺少的字段显示「—」。
+当前正式产品目标是：
 
-文件摘要按完整路径合并两种统计。**唯一物理页**按实际物理页计数，每页只计一次，包含可关联的备用页；未解析路径的页不计入，不能视为全部系统文件缓存。**映射驻留合计**按可访问进程的工作集统计，同一共享页可能重复计数，不包括备用列表。文件摘要顶部会明确标记唯一物理页视图。只有一侧记录时，另一侧显示「—」。
+- 受 .NET 10 和 AwAUI 支持的 Windows 10/11 x64 桌面环境；
+- 需要管理员权限运行；
+- Release 使用 Windows x64 Native AOT，自包含，不需要安装 .NET Runtime；
+- Windows Server 2022 和 Windows Server 2025 已纳入 GitHub Actions 的 x64 构建与实时采集验证目标。
 
-通过「文件 → 快照信息」查看来源、采集时间、RMP 版本/架构/页数、物理页、文件映射、工作集和缺失字段；通过「文件 → 保存快照」将当前已采集的数据保存为 `.awaram` 文件。「文件 → 打开快照」可离线查看，点击「返回实时」重新采集本机数据。快照含进程名、PID 和内存统计，即使未打开文件页也可能包含映射文件的完整路径，不含内存页内容。`.awaram` 和 `.RMP` 中的 PoolInfo 可能包含内核虚拟地址。分享前请确认其中没有敏感信息。
+Windows ARM64 目前只做编译探测，不属于正式运行支持；x86、ARM32、Windows 7、Linux 和 macOS 不支持。项目的 1 TiB 物理内存限制是当前数据层的工程边界，不代表已在 1 TiB 实机上完成性能验证。
 
-「打开快照」的文件类型可选 Sysinternals RAMMap `.RMP`。支持导入 RAMMap 1.62、1.64 生成的 amd64 XML 1.0 快照（最多 16 GiB），也可通过「文件 → 导出 RAMMap RMP」或命令行导出 `.RMP`。导出只写入当前快照中可重建的范围、状态、用途（含 Zero/Free 区分）、进程名、进程 PFN 明细和文件路径，不伪造内核指针；导出文件可由本项目重新导入。导入时按记录中的已清零、空闲和备用页之和计算可用量，时间标注为原文件修改时间。原文件未提供的系统性能计数和进程工作集等显示「—」，不会用本机数据补齐。官方文件可能包含系统地址等敏感信息，仅打开来源可信的文件。使用官方 RAMMap 1.62 amd64 样本核对可重建字段：4,145,667 页的 8 个状态、16 个用途和 128 个交叉计数均为 0 项差异；私有地址 1,333,883 页，进程归属 1,333,883 页，页表归属 48,161 页，文件偏移和路径各 2,074,646 页。
+## 主要功能
 
-`.awaram` 是本项目的格式。新版快照使用分块压缩，文件上限 4 GiB，元数据上限 64 MiB。可打开旧版 JSON 快照；旧版程序无法读取新版快照。
+- **使用统计**：显示已用、备用、已清零、空闲、系统缓存、内核池和提交量等常规指标，并提供用途和状态分布。
+- **进程分析**：查看 PID、会话、工作集、私有提交、峰值工作集、私有物理页、备用页、已修改页、页表和合计容量。
+- **优先级摘要**：按 0–7 级显示备用页容量、页数、占比和累计重新分配页数。
+- **物理页**：查看物理地址、页框号、用途、状态、优先级、进程归属、会话、文件对象、文件偏移、用户虚拟地址、映像标志和可识别的 Pool Tag。
+- **物理范围**：查看物理地址范围、大小、页数、首尾页框号及 Total 行，并可跳转到范围内的物理页。
+- **文件摘要和详细信息**：按路径汇总唯一物理页、文件对象、驻留视图和共享引用；通过树形表展开文件对象、状态和逐页详情。
+- **内存池**：按 Pool Tag 汇总大池记录，保留原始 PoolInfo，提供分配明细和可可靠关联的物理页。
+- **内存清理**：提供五项需要用户明确确认的清理操作。命令行清理还要求输入完整的 `YES`，测试不会自动执行清理。
+- **快照**：保存和打开 `.awaram` 离线快照，支持取消后台打开/刷新，并保证离线数据不混入当前机器数据。
+- **查找和交互**：支持 `Ctrl+F`、`F3`、`Shift+F3`、表格排序、列宽调整、列显示设置、MiB/GiB 切换、原生多选、批量复制、路径菜单和 Explorer 定位。
 
-### 命令行快照
+表格使用 Arc 原生 `Table`、`TreeTable`、`Pagination`、`ContextMenu`、`Dialog`、`ToastStack` 等控件。表格和文件树支持窗口缩放、横向滚动、虚拟化及末行定位；窗口位置、尺寸、页签、列宽、列显示状态、排序和单位偏好按当前 Windows 用户保存。
 
-在管理员 PowerShell 中，从发布目录执行：
+## RAMMap RMP 互操作
 
-```powershell
-$p = Start-Process .\AwA.RamMap.exe -ArgumentList '--save ".\sample.awaram"' -Wait -PassThru
-$p.ExitCode
-.\AwA.RamMap.exe -o .\sample.awaram
-.\AwA.RamMap.exe --open .\sample.rmp
+当前兼容目标是 RAMMap 1.6x 生成的 amd64 XML 1.0 快照：
+
+```text
+Application  = RamMap
+Version      = 1.0
+Architecture = amd64
 ```
 
-`--save` 不打开窗口，采集常规数据、物理页和可访问进程的文件映射后退出，不覆盖已有文件。`--save-rmp <文件.rmp>` 或直接给出 `.rmp` 文件名可保存官方格式；`--export-rmp <输入.awaram> <输出.rmp>` 可转换已有快照。输入和输出必须使用对应扩展名且不能是同一路径，扩展名大小写不影响判断。退出码：`0` 成功，`1` 保存或采集失败，`2` 参数错误，`3` 已保存但缺少物理页，`4` 清理未确认。`-o` 和 `--open` 直接进入离线视图，不先采集本机数据。
+已实际验证 RAMMap 1.62 和 1.64：
 
-RAMMap 兼容清理参数：`-Ew` 进程工作集、`-Es` 系统工作集、`-Em` 已修改页、`-Et` 备用页、`-E0` 优先级 0 备用页。命令行清理必须在提示后输入完整的 `YES`，否则不执行。请仅打开可信快照。
+- 两个版本可以互相打开各自生成的 RMP；
+- AwA-RamMap 可以导入两者生成的快照；
+- AwA-RamMap 导出文件可以重新导入；
+- 用途、状态、交叉计数、物理范围、进程归属、文件偏移和文件摘要等可重建字段通过往返核对；
+- PoolInfo 原始数据可以保留，但部分逐页 Pool Tag 关联无法可靠恢复，因此不会伪造内核地址或分配归属。
 
-### 物理页与用途统计
+RAMMap 1.5x 不属于当前兼容目标。RMP 不包含完整系统性能历史和进程工作集，离线查看时这些字段显示为未知，不会用当前机器数据补齐。
 
-启动 `AwA.RamMap.exe` 后可直接进入「物理页」，也可在「用途统计」按用途查看活动、备用、已修改等各状态的容量。在「使用统计」上方可切换常规指标与用途统计。选择 MiB/GiB 显示偏好后，统计数据和列标题同步切换。
+## 安全和数据限制
 
-「用途统计」有两条独立分布图。第一行选用途，查看该用途内的状态占比；第二行选状态，查看该状态内的用途占比。悬停色段可查看占比、页数和容量。点击右侧「查看页」按该行条件进入物理页列表，不叠加另一行条件。用途统计表中各个非零页数单元格也可点击，按对应用途和状态进入物理页列表。
-
-在「设置 → 分布图颜色」中可分别修改页面状态、页面用途及常规指标的颜色。可连续编辑多项后保存，或选择「全部恢复默认」后保存。取消会放弃本次全部修改。配色按运行程序的 Windows 用户保存，不写入快照。
-
-在「物理页」按 `Ctrl+F`，输入条件后按回车或点击「查找」。`0x1FFF` 查找包含该字节地址的物理页，纯数字 `1` 表示十进制页框号，`pid:900` 精确匹配私有页所属进程，其他文本按进程名或文件路径查找，不区分大小写。查找覆盖所有分组，与当前用途、状态和进程或文件限定同时生效。清空搜索框只移除查找条件。点击归属已知的私有页可按 PID 反查进程。
-
-在「帮助 → 物理页查找说明」中可查看扩展语法。地址和偏移均为十六进制字节数，支持单值或闭区间，匹配所有与范围相交的页面，自动跳过物理地址空洞。
-
-| 输入 | 匹配内容 |
-| --- | --- |
-| `0x1000-0x2FFF` | 物理地址范围 |
-| `va:0x12000` | 用户虚拟地址，可结合进程限定 |
-| `offset:0x0-0x1FFF` | 文件偏移范围，可结合文件限定 |
-| `tag:Test` | 精确匹配 Pool Tag，区分大小写，不足四字符时右补空格 |
-
-逐页查询依赖 Windows 内部接口，目前支持 4 KiB 页、最多 1 TiB 物理内存（格式及索引上限，不代表已在该容量实机验证）。系统策略或接口差异可能导致采集失败。多批查询并非同一时刻的原子快照。保存快照会包含已采集的页分类和属性；返回实时视图、刷新和清理后都会重新查询物理页。逐页查询失败时仍更新常规数据并提示原因，不沿用旧页。打开离线快照不会补采本机数据。
-
-进程页的「私有物理」只汇总能归属到该进程的私有页，按活动、备用、已修改、修改未写回、转换中和损坏分类，不含文件映射页。它不等于私有提交量或工作集。未采集、快照缺少归属信息或没有识别到该进程的私有页时显示「—」。旧快照未记录的会话 ID 也显示「—」，与系统会话 0 区分。
-
-物理页按每页 10 字节存储（每 16 GiB 物理内存约 40 MiB 数据）。文件偏移按字节显示，零偏移有效。虚拟地址仅显示私有页的对齐用户地址，不保存内核指针。Pool Tag 仅在大池分配范围可关联且标签可打印时显示，并非每个池页都有。快照包含用户地址等敏感元数据，请妥善保管。文件对象编号只用于同一快照内的关联，不能跨快照比较。程序通过 Windows FileInfo 尝试解析路径，无法转换为盘符的卷保留设备路径。可在「设置 → FileInfo 路径驱动状态」检查设备，未安装或未启动时会显示错误码并可打开服务管理器；程序不会自动安装或修改驱动服务。文件对象和物理页不是同时采集的，文件更名或关闭可能影响结果。进程已退出、系统未提供来源、字段不适用或旧快照未记录时显示「—」，不以 0 代替。
-
-### 手动清理
-
-窗口内清理操作仍要求二次确认；命令行清理也要求输入 `YES`。两种方式都会影响整台计算机，测试只验证取消和未确认退出。
-
-「清空」菜单提供五项操作：缩减进程工作集、缩减系统工作集（文件系统缓存）、写回已修改页面、清空全部备用列表或仅清空优先级 0 的备用列表。仅在实时视图可用，点击后先显示影响说明，确认才执行。系统通常要求管理员权限，点击清空不会触发提权。
-
-这些操作影响整台计算机，可能造成应用卡顿、缓存失效或磁盘写入。备用页本来就是可用内存，不建议定期清空。
-
-点击标题栏最小化按钮左侧的太阳/月亮图标，可在浅色和[深色主题](docs/overview-dark.png)之间切换。
-
-![使用统计页](docs/overview.png)
+- 只读查询不会隐式执行清理或提权；影响系统内存状态的操作必须由用户明确触发并确认。
+- FileInfo 不会自动安装、启用或重启服务，程序只检测状态并提供服务管理器入口。
+- 无法可靠获取的内核指针、PoolInfo 归属、虚拟地址或性能数据显示为「—」或未知。
+- `.awaram` 和 `.RMP` 可能包含进程名、PID、完整文件路径、用户虚拟地址或内核虚拟地址。分享前请检查文件内容。
+- 物理页采集使用 Windows 内部接口，Windows 版本、安全策略和硬件布局可能影响结果。
+- 文件映射和物理页不是同一时刻的原子采集，文件关闭、重命名或进程退出可能造成统计差异。
 
 ## 本地运行
 
-在 Windows 上安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，从仓库根目录执行：
+仓库使用 [global.json](global.json) 固定 .NET SDK `10.0.404`。从管理员 PowerShell 执行：
 
 ```powershell
 dotnet restore --locked-mode
 dotnet build --no-restore
-Start-Process .\src\AwA.RamMap\bin\Debug\net10.0-windows\win-x64\AwA.RamMap.exe
+Start-Process .\src\AwA.RamMap\bin\Debug\net10.0-windows\win-x64\AwA.RamMap.exe -Verb RunAs
 ```
 
-Debug 和 Release 均要求管理员权限。若使用 `dotnet run` 或 IDE 调试，请从管理员终端或以管理员身份启动 IDE，否则可能遇到 Windows 错误 740。
+Debug 运行时按 `F12` 打开 AwAUI DevTools，或在启动参数中加入 `--devtools`。Release 不包含 DevTools。
 
-Debug 运行时按 `F12` 打开 AwAUI DevTools 并拾取元素，也可在上述 `Start-Process` 命令末尾加上 `-ArgumentList '--devtools'`。Release 不引用调试面板。
-
-也可打开 `AwA-RamMap.slnx`。请安装 [global.json](global.json) 指定的 .NET SDK `10.0.404`。本机和 CI 均使用该精确版本，以匹配锁文件中的 Native AOT 工具。升级时请参阅[依赖维护说明](docs/ui.md#依赖维护)。
-
-运行物理页离线回归测试（无需管理员权限，不查询本机物理页）：
+运行离线数据层回归：
 
 ```powershell
 dotnet run --project tests/PhysicalPages
 ```
 
-### Windows x64 实时回归
+## 命令行
 
-`.github/workflows/build.yml` 在 `windows-2022` 和 `windows-2025` 上执行离线回归、Native AOT 发布及只读实时测试。发布后可在管理员终端复现：
-
-```powershell
-dotnet run --project tests/PhysicalPages -- --live src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/AwA.RamMap.exe live.json
-```
-
-测试调用原生程序 `--save`、`--export-rmp`，验证进程、工作集扫描、物理范围、页数、备用优先级、用途与状态交叉计数及 RMP 回读。无管理员权限、缺失物理页或计数不一致均失败；FileInfo、池记录和系统列表计数随系统策略变化，仅报告可用性。不执行清理、不修改驱动。临时快照在结束时删除，CI 仅保留汇总 JSON 七天；ARM64 仍只编译。
-
-### Windows 窗口回归
-
-推送和 PR 会在 `windows-2025` 独立运行 `Windows x64 / Arc UI regression`。本机在有桌面会话的 Windows x64 上，从仓库根目录执行：
+在发布目录中执行。命令行程序同样要求管理员权限。
 
 ```powershell
-dotnet restore --locked-mode
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/UI/Run.ps1 -Report ui.json
+# 保存 AwA-RamMap 快照
+.\AwA.RamMap.exe --save .\sample.awaram
+
+# 打开 AwA-RamMap 或 RAMMap 快照
+.\AwA.RamMap.exe --open .\sample.awaram
+.\AwA.RamMap.exe --open .\sample.rmp
+
+# 将已有 AwA-RamMap 快照导出为 RAMMap RMP
+.\AwA.RamMap.exe --export-rmp .\sample.awaram .\sample.rmp
+
+# 保存官方 RAMMap RMP
+.\AwA.RamMap.exe --save-rmp .\sample.rmp
 ```
 
-脚本构建专用 Debug 程序，使用合成 `.awaram` 和 `.rmp` 打开真实窗口，检查八个页签的缩放、表格末行、查找和选择、文件树分页及快照隔离。不需要官方 RAMMap，也不执行内存清理。测试期间请勿操作测试窗口。失败时下载 `ui-windows-2025` 中的 `ui.json` 查看 `stage`、`detail` 和已完成的 `steps`。窗口无法创建或超时均视为失败，启动前的错误请查看作业日志。[测试说明](docs/ui.md#窗口自动回归)。
+退出码：`0` 成功，`1` 操作失败，`2` 参数错误，`3` 已保存但缺少物理页，`4` 清理未确认。支持 `-Ew`、`-Es`、`-Em`、`-Et`、`-E0` 清理参数；清理前必须输入完整的 `YES`。
 
-### RAMMap 1.6x 官方互操作回归
+## 构建和发布
 
-目标为 1.6x 的 amd64 XML 1.0 格式，已实测 1.62 和 1.64。1.5x 不在兼容目标内。快照不标明生成程序的发行版本，导入仍按实际格式和数据结构校验。
-
-在 GitHub Actions 手动运行 `RAMMap 1.6x interoperability`，仅在有权并同意 [Sysinternals 许可](https://learn.microsoft.com/sysinternals/license-terms) 时勾选 `accept_eula`。任务仅在临时 Runner 上登记许可，下载 Microsoft 当前官方包，校验签名、产品名、x64 和 1.6x 版本；若官方更新至其他系列则失败，不自动放宽支持范围。不会把旧版安装包提交仓库。
-
-本机先用相同用户运行官方 RAMMap 接受许可，再在管理员 Windows PowerShell 5.1 分别指定各版本：
-
-```powershell
-dotnet run --project tests/PhysicalPages
-.\tests\PhysicalPages\OfficialInterop.ps1 -RamMap64 'C:\Tools\RAMMap64.exe' -Report interop.json
-```
-
-脚本新建快照并经项目导入、导出、回读，比较七页数据，再用同一个官方程序 `-o` 打开原件和导出件，检查标题及稳定的非空客户端截图。请保持官方默认 `Use Counts` 页，测试时不要操作其窗口。没有可用图形会话时官方回读检查会失败，不会以启动成功替代。仅保存汇总 JSON；截图在内存中比较，快照在 `finally` 删除。详见 [核对范围](docs/ui.md)。
-
-## 发布 Windows x64 原生程序
-
-另需安装 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。这些工具用于原生链接，项目本身不需要 C++ 代码。
+Native AOT 需要 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」工作负载，包含 MSVC x64 工具和 Windows SDK。
 
 ```powershell
 dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 ```
 
-仓库的 GitHub Actions 使用 `windows-2025` 执行 x64 构建、离线回归和 `win-x64` Native AOT 发布；另使用 `windows-11-arm` 进行 `win-arm64` 编译探测。ARM64 工作流只验证纯 C#、UI 和 AOT 入口可编译，不执行物理页内部 ABI 采集，也不代表 ARM64 已获得产品支持。
+发布目录：
 
-发布命令会按 Release 锁文件还原。发布目录为 `src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/`。运行 `AwA.RamMap.exe` 不需要安装 .NET 运行时；`.pdb` 是调试符号，可单独保留。
-
-仅发布一个版本。[应用清单](src/AwA.RamMap/admin.manifest) 声明 `requireAdministrator`。管理员账户在系统策略允许时静默提升，否则 Windows 会显示 UAC 提示。应用不修改系统策略。请仅打开来源可信的快照。
+```text
+src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/
+```
 
 ### 手动创建 Draft Release
 
-`.github/workflows/release-windows-x64.yml` 通过 `workflow_dispatch` 手动触发。输入 Release tag（例如 `v0.1.0`）和可选标题后，工作流会固定使用 `global.json` 的 SDK，执行离线回归和 `win-x64` Native AOT 发布，生成 `AwA-RamMap-windows10-11-x64-<tag>.zip` 并创建或更新同名 GitHub Draft Release。已存在的正式 Release 不会被覆盖。Windows 10 和 Windows 11 x64 共用同一份 `win-x64` 自包含产物；工作流不会替代两种系统上的实机兼容性测试。
+`.github/workflows/release-windows-x64.yml` 通过 `workflow_dispatch` 手动触发。输入 Release tag（例如 `v0.1.0`）和可选标题后，工作流会：
 
-[UI 接入、依赖与上游文档](docs/ui.md)
+1. 使用 `global.json` 固定的 SDK；
+2. 执行离线回归；
+3. 发布 `win-x64` Native AOT；
+4. 生成 `AwA-RamMap-windows10-11-x64-<tag>.zip`；
+5. 创建或更新同名 GitHub Draft Release。
+
+Windows 10 和 Windows 11 x64 共用同一份 `win-x64` 自包含产物。工作流在 Windows hosted runner 上构建，不替代 Windows 10/11 实机兼容性测试。已存在的正式 Release 不会被覆盖。
+
+## GitHub Actions 验证
+
+[`.github/workflows/build.yml`](.github/workflows/build.yml) 提供：
+
+- `windows-2022` 和 `windows-2025` 的 Windows x64 构建、离线回归、Native AOT 发布和只读实时采集；
+- Windows x64 Arc UI 回归，覆盖八个页签、窗口缩放、表格末行、查找、多选、文件树分页和快照隔离；
+- `windows-11-arm` 的 ARM64 编译探测，不执行 ARM64 物理页内部 ABI 采集。
+
+[`.github/workflows/rammap-interop.yml`](.github/workflows/rammap-interop.yml) 是手动触发的 RAMMap 1.6x 官方互操作回归，需要接受 Sysinternals 许可。它只上传汇总结果，不上传包含进程路径和内核地址的原始快照。
+
+当前 UI 回归使用合成快照和真实窗口消息，检查 78 个状态点；测试不移动真实鼠标，不执行系统清理。
+
+## 相关文档
+
+- [UI 接入、性能和依赖说明](docs/ui.md)
+- [最小窗口示例](docs/overview-compact.png)
+- [使用统计页](docs/overview.png)
+- [深色主题](docs/overview-dark.png)
+- [Microsoft Sysinternals RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap)
+- [AwAUI 高性能组件指南](https://awaui.com/docs/concepts/high-performance-components.md?locale=zh-CN)
