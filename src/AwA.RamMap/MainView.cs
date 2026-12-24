@@ -154,7 +154,15 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
             OnAction = cancellation is null ? null : CancelOperation
         });
         Invalidate();
-        void ReportProgress(string stage, int percent) => dispatcher.Post(() =>
+        // 同一次读写串行报告多个块；在创建 UI 回调前去掉连续相同的提示。
+        (string Stage, int Percent)? lastProgress = null;
+        void ReportProgress(string stage, int percent)
+        {
+            if (lastProgress == (stage, percent)) return;
+            lastProgress = (stage, percent);
+            PostProgress(stage, percent);
+        }
+        void PostProgress(string stage, int percent) => dispatcher.Post(() =>
         {
             if (!IsMounted) return;
             notifications.Show(new ToastOptions

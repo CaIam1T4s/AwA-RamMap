@@ -18,8 +18,13 @@ internal sealed class MemoryPage(string name, params (string Header, int MinWidt
     public TableColumn[] ColumnsFor(MemoryUnit unit) => unit == MemoryUnit.MiB
         ? Columns : gibColumns ??= [.. Columns.Select(column => column with { Header = column.Header.Replace("MiB", "GiB", StringComparison.Ordinal) })];
 
-    public TableRow Row(string id, params string[] values) =>
-        new(id, fields.Zip(values).ToDictionary(pair => pair.First.Header, pair => pair.Second));
+    public TableRow Row(string id, params ReadOnlySpan<string> values)
+    {
+        int count = Math.Min(fields.Length, values.Length);
+        var cells = new Dictionary<string, string>(count);
+        for (int i = 0; i < count; i++) cells.Add(fields[i].Header, values[i]);
+        return new(id, cells);
+    }
 
     public static readonly MemoryPage Overview = new("使用统计",
         ("内存指标", 130), ("大小 (MiB)", 130), ("页数", 112));
@@ -209,21 +214,26 @@ internal sealed partial class SnapshotTables
         PoolInfoStatus = pool.RawRecordCount == 0
             ? "PoolInfo 存在，但原始记录数为 0。"
             : $"原始记录 {pool.RawRecordCount:N0} 条 · 有效 {pool.Allocations.Count:N0} 条 · 无效 {pool.InvalidRecordCount:N0} 条 · 重叠 {pool.OverlapCount:N0} 条 · 索引范围 {pool.IndexedRangeCount:N0} 条；物理页只按可靠 Pool Tag 关联。";
-        var physical = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < Snapshot.PageMap.Count; i++)
-            if (Snapshot.PageMap.PoolTag(i) is string tag) physical[tag] = physical.GetValueOrDefault(tag) + 1;
-        PoolRows = [.. pool.Allocations.GroupBy(item => item.TagText, StringComparer.Ordinal)
+        // 物理页和原始分配使用同一四字节标签；只为最终显示的分组生成字符串。
+        var physical = new Dictionary<uint, int>();
+        if (Snapshot.PageMap.Locations is not null)
+            for (int i = 0; i < Snapshot.PageMap.Count; i++)
+                if (Snapshot.PageMap.TagValue(i) is ulong tag)
+                    physical[(uint)tag] = physical.GetValueOrDefault((uint)tag) + 1;
+        PoolRows = pool.Allocations.GroupBy(item => item.Tag)
             .Select(group =>
             {
+                string name = group.First().TagText;
                 int pages = physical.GetValueOrDefault(group.Key);
-                var records = PoolDetails[group.Key] = [.. group.OrderBy(item => item.Start)];
+                var records = PoolDetails[name] = [.. group.OrderBy(item => item.Start)];
                 decimal bytes = records.Sum(item => (decimal)item.Size);
-                bool known = group.Key != "—" && Snapshot.PageMap.Locations is not null;
-                return MemoryPage.Pool.Row(group.Key, group.Key, records.Length.ToString("N0"),
+                bool known = group.Key != 0 && Snapshot.PageMap.Locations is not null;
+                var row = MemoryPage.Pool.Row(name, name, records.Length.ToString("N0"),
                     MemoryUnits.PreciseBytes(bytes, Unit),
                     known ? pages.ToString("N0") : "—", known ? PageSize(pages) : "—");
-            }).OrderByDescending(row => physical.GetValueOrDefault(row.Id)).ThenBy(row => row.Id, StringComparer.Ordinal)
-            .ToArray()];
+                return (pages, row);
+            }).OrderByDescending(item => item.pages).ThenBy(item => item.row.Id, StringComparer.Ordinal)
+            .Select(item => item.row).ToArray();
         rows[MemoryPage.Pool] = PoolRows;
     }
 

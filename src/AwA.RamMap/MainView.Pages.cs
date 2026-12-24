@@ -30,33 +30,19 @@ internal sealed partial class MainView
 
     private void NavigateFind(int direction)
     {
-        if (busy || selection is not { Search: not null } source || source.Count == 0 ||
-            Root?.Host?.Dispatcher is not { } dispatcher) return;
-        findOrdinal = SearchCursor.Move(findOrdinal, source.Count, direction);
-        int ordinal = findOrdinal;
-        busy = true;
+        if (busy || selection is not { Search: not null } source || source.Count == 0 || !IsMounted) return;
+        int ordinal = findOrdinal = SearchCursor.Move(findOrdinal, source.Count, direction);
+        selectedPageOrdinal = ordinal;
+        // 筛选、排序、单位改变时已重建行。同组导航只移动高亮，不再重复读取和格式化整组。
+        int nextBatch = ordinal / PageSelection.BatchSize;
+        if (batch != nextBatch) SetBatch(nextBatch);
+        else targetBatch = batch + 1;
         Invalidate();
-        _ = Task.Run(() =>
+        Root?.Clock?.Schedule(TimeSpan.FromMilliseconds(80), () =>
         {
-            int index = source.ReadBatch(ordinal / PageSelection.BatchSize, tables!.Snapshot.Ranges)
-                .ElementAt(ordinal % PageSelection.BatchSize).Index;
-            dispatcher.Post(() =>
-            {
-                if (!IsMounted || selection != source) return;
-                batch = ordinal / PageSelection.BatchSize;
-                targetBatch = batch + 1;
-                selectedPageOrdinal = ordinal;
-                pageRows = tables!.PageRows(source, batch);
-                busy = false;
-                Invalidate();
-                if (Root is { Clock: { } clock })
-                    clock.Schedule(TimeSpan.FromMilliseconds(80), () =>
-                    {
-                        if (!IsMounted || selection != source) return;
-                        pageTable?.ScrollToRow(ordinal % PageSelection.BatchSize);
-                        Invalidate();
-                    });
-            });
+            if (!IsMounted || selection != source || selectedPageOrdinal != ordinal) return;
+            pageTable?.ScrollToRow(ordinal % PageSelection.BatchSize);
+            Invalidate();
         });
     }
 

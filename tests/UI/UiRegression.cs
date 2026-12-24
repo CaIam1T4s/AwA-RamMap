@@ -222,7 +222,11 @@ internal sealed partial class MainView
             await Tab(MemoryPage.Pages);
             await Step("physical:next", () => Click(Slot("pagination-next")), () => batch == 1 && pageRows[0].Id == "0x0000000000100000");
             await Step("physical:file", () => FindPages("alpha.bin"), () => selection?.Count == 600 && selectedPageOrdinal == 0);
-            await Step("physical:wrap-back", () => NavigateFind(-1), () => batch == 2 && selectedPageOrdinal == 599 &&
+            var firstGroup = pageRows;
+            await Step("physical:same-batch", () => NavigateFind(1), () => selectedPageOrdinal == 1 && pageRows == firstGroup &&
+                Slots("table-row").Any(e => e.GetAttribute("data-row-id") == "0x0000000000001000" && e.GetAttribute("aria-selected") == "true"));
+            await Step("physical:first", () => NavigateFind(-1), () => selectedPageOrdinal == 0 && pageRows == firstGroup);
+            await Step("physical:wrap-back", () => NavigateFind(-1), () => batch == 2 && pageRows != firstGroup && selectedPageOrdinal == 599 &&
                 Slots("table-row").Any(e => e.GetAttribute("data-row-id") == "0x00000000002C7000" && e.GetAttribute("aria-selected") == "true"));
             await Step("physical:wrap-next", () => { Send(0x100, 0x72, 1); Send(0x101, 0x72, 1); },
                 () => batch == 0 && selectedPageOrdinal == 0 && Slots("table-row").First().GetAttribute("aria-selected") == "true");
