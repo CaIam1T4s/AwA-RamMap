@@ -50,8 +50,6 @@ jobs:
           $packageName = "AwA-RamMap-windows10-11-x64-$safeTag.zip"
           $package = Join-Path $env:GITHUB_WORKSPACE $packageName
           Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $package -CompressionLevel Optimal
-          $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash *$packageName" | Set-Content -LiteralPath "${package}.sha256" -Encoding ascii
           "PACKAGE=$packageName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Prepare release notes
@@ -75,7 +73,6 @@ jobs:
           - Privileges: administrator required
           - The same x64 package targets supported Windows 10 and Windows 11 versions. This workflow builds on a Windows hosted runner; it does not replace testing on physical Windows 10 or Windows 11 machines.
 
-          SHA-256 is included in the `.sha256` asset.
           "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
 
       - name: Create or update draft release
@@ -96,14 +93,12 @@ jobs:
             gh release edit $env:RELEASE_TAG --draft --title $env:RELEASE_TITLE --notes-file release-notes.md
             if ($LASTEXITCODE -ne 0) { throw 'Failed to update draft release.' }
           }
-          gh release upload $env:RELEASE_TAG $env:PACKAGE "${env:PACKAGE}.sha256" --clobber
+          gh release upload $env:RELEASE_TAG $env:PACKAGE --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Failed to upload release assets.' }
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: AwA-RamMap-windows10-11-x64-${{ github.run_id }}
-          path: |
-            AwA-RamMap-windows10-11-x64-*.zip
-            AwA-RamMap-windows10-11-x64-*.zip.sha256
+          path: AwA-RamMap-windows10-11-x64-*.zip
           retention-days: 14
