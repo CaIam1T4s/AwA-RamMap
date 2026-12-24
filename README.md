@@ -144,4 +144,8 @@ dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
 
 仅发布一个版本。[应用清单](src/AwA.RamMap/admin.manifest) 声明 `requireAdministrator`。管理员账户在系统策略允许时静默提升，否则 Windows 会显示 UAC 提示。应用不修改系统策略。请仅打开来源可信的快照。
 
+### 手动创建 Draft Release
+
+`.github/workflows/release-windows-x64.yml` 通过 `workflow_dispatch` 手动触发。输入 Release tag（例如 `v0.1.0`）和可选标题后，工作流会固定使用 `global.json` 的 SDK，执行离线回归和 `win-x64` Native AOT 发布，生成 `AwA-RamMap-windows10-11-x64-<tag>.zip` 及 SHA-256 文件，并创建或更新同名 GitHub Draft Release。已存在的正式 Release 不会被覆盖。Windows 10 和 Windows 11 x64 共用同一份 `win-x64` 自包含产物；工作流不会替代两种系统上的实机兼容性测试。
+
 [UI 接入、依赖与上游文档](docs/ui.md)

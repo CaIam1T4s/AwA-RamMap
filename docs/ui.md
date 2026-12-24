@@ -155,6 +155,8 @@ dotnet publish src/AwA.RamMap -c Release -r win-x64 --no-restore
 
 检查锁文件差异及裁剪、AOT 警告。启动发布目录中的 EXE，确认窗口能响应、显示中文和 Arc 控件，并能正常关闭。
 
+`.github/workflows/release-windows-x64.yml` 是手动 Draft Release 工作流。输入版本标签后，它使用 `win-x64` 发布一个供受支持 Windows 10/11 x64 版本共用的 Native AOT 压缩包，并附 SHA-256。GitHub hosted runner 只负责构建和离线回归；Windows 10 与 Windows 11 的实机测试需要另外执行。若目标标签已有正式 Release，工作流拒绝修改。
+
 ## 上游资料
 
 - [AwAUI 框架与示例](https://github.com/AwAUI/AwAUI) · [HelloWorld 桌面入口](https://github.com/AwAUI/AwAUI/tree/main/samples/HelloWorld)

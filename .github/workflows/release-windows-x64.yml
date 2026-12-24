@@ -1,0 +1,109 @@
+name: Draft Windows x64 release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Draft Release tag, for example v0.1.0'
+        required: true
+        type: string
+      release_title:
+        description: 'Draft Release title'
+        required: false
+        default: 'AwA-RamMap Windows x64'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Publish Windows 10/11 x64 Native AOT
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Checkout requested revision
+        uses: actions/checkout@v4
+
+      - name: Setup pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore locked dependencies
+        run: dotnet restore --locked-mode
+
+      - name: Build offline regression
+        run: dotnet run --project tests/PhysicalPages
+
+      - name: Publish Native AOT win-x64
+        run: dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
+
+      - name: Package and checksum
+        shell: powershell
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = (Resolve-Path 'src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish').Path
+          $safeTag = $env:RELEASE_TAG -replace '[^A-Za-z0-9._-]', '-'
+          $packageName = "AwA-RamMap-windows10-11-x64-$safeTag.zip"
+          $package = Join-Path $env:GITHUB_WORKSPACE $packageName
+          Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $package -CompressionLevel Optimal
+          $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash *$packageName" | Set-Content -LiteralPath "${package}.sha256" -Encoding ascii
+          "PACKAGE=$packageName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Prepare release notes
+        shell: powershell
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TITLE: ${{ inputs.release_title }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = dotnet --version
+          $commit = git rev-parse --short HEAD
+          @"
+          # $env:RELEASE_TITLE
+
+          Windows 10/11 x64 Native AOT package.
+
+          - Target RID: `win-x64`
+          - SDK: `$sdk`
+          - Commit: `$commit`
+          - Runtime: self-contained Native AOT
+          - Privileges: administrator required
+          - The same x64 package targets supported Windows 10 and Windows 11 versions. This workflow builds on a Windows hosted runner; it does not replace testing on physical Windows 10 or Windows 11 machines.
+
+          SHA-256 is included in the `.sha256` asset.
+          "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+
+      - name: Create or update draft release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TITLE: ${{ inputs.release_title }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $existing = gh release view $env:RELEASE_TAG --json isDraft 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:RELEASE_TAG --draft --title $env:RELEASE_TITLE --notes-file release-notes.md --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to create draft release.' }
+          } else {
+            $release = $existing | ConvertFrom-Json
+            if (!$release.isDraft) { throw "Release $env:RELEASE_TAG already exists and is not a draft." }
+            gh release edit $env:RELEASE_TAG --draft --title $env:RELEASE_TITLE --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to update draft release.' }
+          }
+          gh release upload $env:RELEASE_TAG $env:PACKAGE "${env:PACKAGE}.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to upload release assets.' }
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwA-RamMap-windows10-11-x64-${{ github.run_id }}
+          path: |
+            AwA-RamMap-windows10-11-x64-*.zip
+            AwA-RamMap-windows10-11-x64-*.zip.sha256
+          retention-days: 14
