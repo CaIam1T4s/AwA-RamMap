@@ -109,6 +109,8 @@ src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/
 AwA-RamMap-windows10-11-x64-<tag>.zip
 ```
 
+如果发布目录过滤调试文件后只剩一个可发布文件，工作流会直接上传该文件，不再额外创建 zip。
+
 Windows 10 和 Windows 11 x64 共用同一份产物。工作流在 Windows hosted runner 上构建，不替代 Windows 10/11 实机测试。`v0.0.1` 的说明位于 [docs/releases/v0.0.1.md](docs/releases/v0.0.1.md)。
 
 ## GitHub Actions

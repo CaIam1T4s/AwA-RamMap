@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Draft Release tag, for example v0.1.0'
+        description: 'Draft Release tag, for example v0.0.1'
         required: true
         default: 'v0.0.1'
         type: string
@@ -26,7 +26,7 @@ jobs:
       - name: Checkout requested revision
         uses: actions/checkout@v4
 
-      - name: Setup pinned .NET SDK
+      - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -40,7 +40,7 @@ jobs:
       - name: Publish Native AOT win-x64
         run: dotnet publish src/AwA.RamMap -c Release -r win-x64
 
-      - name: Package and checksum
+      - name: Package distributable files
         shell: powershell
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -48,10 +48,19 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $publish = (Resolve-Path 'src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish').Path
           $safeTag = $env:RELEASE_TAG -replace '[^A-Za-z0-9._-]', '-'
-          $packageName = "AwA-RamMap-windows10-11-x64-$safeTag.zip"
-          $package = Join-Path $env:GITHUB_WORKSPACE $packageName
-          Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $package -CompressionLevel Optimal
-          "PACKAGE=$packageName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $stem = "AwA-RamMap-windows10-11-x64-$safeTag"
+          $files = @(Get-ChildItem -LiteralPath $publish -File -Recurse | Where-Object {
+            $_.Extension -notin @('.pdb', '.dbg', '.map')
+          })
+          if ($files.Count -eq 0) { throw 'No distributable files were produced.' }
+          if ($files.Count -eq 1) {
+            $assetName = "$stem$($files[0].Extension)"
+            Copy-Item -LiteralPath $files[0].FullName -Destination (Join-Path $env:GITHUB_WORKSPACE $assetName)
+          } else {
+            $assetName = "$stem.zip"
+            Compress-Archive -Path $files.FullName -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $assetName) -CompressionLevel Optimal
+          }
+          "ASSET=$assetName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Prepare release notes
         shell: powershell
@@ -65,21 +74,24 @@ jobs:
           $notePath = Join-Path 'docs/releases' ($env:RELEASE_TAG + '.md')
           if (Test-Path -LiteralPath $notePath) {
             Copy-Item -LiteralPath $notePath -Destination release-notes.md -Force
-            Add-Content -LiteralPath release-notes.md -Value "`n## 构建信息`n`n- Target RID: ``win-x64```n- SDK: ``$sdk```n- Commit: ``$commit```n- Runtime: self-contained Native AOT`n- Privileges: administrator required`n- Windows 10/11 x64 共用同一份产物；本工作流在 Windows hosted runner 上构建，不替代 Windows 10/11 实机测试。" -Encoding utf8
           } else {
-            @"
-          # $env:RELEASE_TITLE
-
-          Windows 10/11 x64 Native AOT package.
-
-          - Target RID: `win-x64`
-          - SDK: `$sdk`
-          - Commit: `$commit`
-          - Runtime: self-contained Native AOT
-          - Privileges: administrator required
-          - The same x64 package targets supported Windows 10 and Windows 11 versions. This workflow builds on a Windows hosted runner; it does not replace testing on physical Windows 10 or Windows 11 machines.
-          "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+            @(
+              "# $env:RELEASE_TITLE"
+              ''
+              'Windows 10/11 x64 Native AOT package.'
+            ) | Set-Content -LiteralPath release-notes.md -Encoding utf8
           }
+          @(
+            ''
+            '## Build information'
+            ''
+            'Target RID: win-x64'
+            "SDK: $sdk"
+            "Commit: $commit"
+            'Runtime: self-contained Native AOT'
+            'Privileges: administrator required'
+            'Windows 10/11 x64 use the same artifact. This workflow builds on a Windows hosted runner and does not replace physical Windows 10/11 testing.'
+          ) | Add-Content -LiteralPath release-notes.md -Encoding utf8
 
       - name: Create or update draft release
         shell: powershell
@@ -90,11 +102,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # gh 用退出码 1 表示 Release 不存在，这是创建分支的正常情况。
-          $previousErrorActionPreference = $ErrorActionPreference
           $ErrorActionPreference = 'Continue'
           $existing = gh release view $env:RELEASE_TAG --json isDraft 2>$null
           $viewExitCode = $LASTEXITCODE
-          $ErrorActionPreference = $previousErrorActionPreference
+          $ErrorActionPreference = 'Stop'
           if ($viewExitCode -ne 0) {
             gh release create $env:RELEASE_TAG --draft --title $env:RELEASE_TITLE --notes-file release-notes.md --target $env:GITHUB_SHA
             if ($LASTEXITCODE -ne 0) { throw 'Failed to create draft release.' }
@@ -104,12 +115,12 @@ jobs:
             gh release edit $env:RELEASE_TAG --draft --title $env:RELEASE_TITLE --notes-file release-notes.md
             if ($LASTEXITCODE -ne 0) { throw 'Failed to update draft release.' }
           }
-          gh release upload $env:RELEASE_TAG $env:PACKAGE --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to upload release assets.' }
+          gh release upload $env:RELEASE_TAG $env:ASSET --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to upload release asset.' }
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: AwA-RamMap-windows10-11-x64-${{ github.run_id }}
-          path: AwA-RamMap-windows10-11-x64-*.zip
+          path: AwA-RamMap-windows10-11-x64-*
           retention-days: 14
