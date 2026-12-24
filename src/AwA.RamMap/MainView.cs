@@ -36,7 +36,6 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     private readonly Dictionary<string, HashSet<string>> selectedTableIdsByPage = new(StringComparer.Ordinal);
     private HashSet<string> SelectedTableIds => selectedTableIdsByPage.GetValueOrDefault(GridPage.Name) ??
         (selectedTableIdsByPage[GridPage.Name] = new(StringComparer.Ordinal));
-    private TableSearchHit[] tableFindHits = [];
     private string processQuery = string.Empty;
     private TableRow[]? filteredProcesses;
 
@@ -84,7 +83,6 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         }
         else
         {
-            viewport.CaptureWidths(GridPage.Name);
             if (viewport.Measure(settings.VisibleColumns(GridPage.Name, GridPage.ColumnsFor(settings.Unit)), GridPage.Name)) InvalidateFromLayout();
         }
     }
@@ -248,7 +246,8 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                 findOrdinal = -1;
                 tableFindOrdinal = -1;
                 ResetTableSelection();
-                tableFindHits = [];
+                lastSearch = null;
+                prunedRows = null;
                 selectedPageOrdinal = -1;
                 selection = next.Snapshot.PageMap is { } pages ? new PageSelection(pages) : null;
                 if (selection is { } initial && settings.PhysicalSort is { } sort)
@@ -377,7 +376,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                         : current == MemoryPage.Files ? SearchFilter(fileQuery, SetFileQuery, "文件名或路径",
                             filteredFiles.Length, tables?.Rows(MemoryPage.Files).Length ?? 0)
                         : (current == MemoryPage.Priority || current == MemoryPage.Ranges) ? SearchFilter(tableFindQuery,
-                            SetTableFindQuery, "查找当前表格", tableFindHits.Length, tables?.Rows(current).Length ?? 0)
+                            SetTableFindQuery, "查找当前表格", FindTableRows(CurrentFindRows()).Length, tables?.Rows(current).Length ?? 0)
                         : current == MemoryPage.FileDetails && fileTree.Length > 0 && fileDetails.Length > 0
                             ? FileViewToggle() : new Div()
                 ]
@@ -462,7 +461,6 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
         ResetTableSelection();
         processQuery = query;
         filteredProcesses = tables?.FilterProcesses(query);
-        tableFindHits = TableSearch.Find(filteredProcesses ?? [], query, EffectiveTableSort());
         Invalidate();
     }
 
@@ -491,6 +489,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
     {
         if (tables is null) return new Div();
         var snapshot = tables.Snapshot;
+        if (current != MemoryPage.Pages && !ShowingFileTree) PruneSelectedTableIds(CurrentFindRows());
         TableColumn[] pageColumns = GridPage.ColumnsFor(settings.Unit);
         TableRow[] gridRows = current == MemoryPage.Processes && filteredProcesses is not null ? ProcessRows(filteredProcesses)
             : current == MemoryPage.Files ? filteredFiles
@@ -531,6 +530,7 @@ internal sealed partial class MainView(Window window, string? startupSnapshot) :
                     var selected = SelectedTableIds;
                     selected.Clear();
                     foreach (string id in ids) selected.Add(id);
+                    prunedRows = null;
                     Invalidate();
                 };
             }

@@ -120,10 +120,10 @@ internal sealed partial class MainView
         viewport.CaptureWidths(GridPage.Name);
         current = page;
         tableFindOrdinal = -1;
-        selectedTableIdsByPage.TryGetValue(page.Name, out _);
+        prunedRows = null;
         tableFindSelected = null;
         tableFindSelectedId = null;
-        tableFindHits = [];
+        lastSearch = null;
         tableFindQuery = string.Empty;
         settings.Save(window, current.Name);
         if (current.IsFilePage && snapshotName is null && tables?.Snapshot.WorkingSets is null && !busy)
@@ -145,7 +145,6 @@ internal sealed partial class MainView
     private void UpdateFileRows()
     {
         filteredFiles = tables?.FileRows(fileQuery) ?? [];
-        tableFindHits = TableSearch.Find(filteredFiles, fileQuery, EffectiveTableSort());
         if (!filteredFiles.Any(row => row.Id == selectedFile))
         {
             if (selectedFile is not null && current == MemoryPage.FileDetails) current = MemoryPage.Files;

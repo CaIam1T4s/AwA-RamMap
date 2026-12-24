@@ -34,7 +34,8 @@ internal sealed partial class MainView
                 filteredProcesses = converted.FilterProcesses(processQuery);
                 UpdateFileRows();
                 if (selection is not null) SetBatch(Math.Min(batch, Math.Max(0, selection.BatchCount - 1)));
-                tableFindHits = FindTableRows(CurrentFindRows());
+                lastSearch = null;
+                prunedRows = null;
                 settings.Save(window, current.Name);
             }
             busy = false;

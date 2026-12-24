@@ -13,11 +13,12 @@ internal sealed partial class MainView
         if (settings.TableSort(page.Name) is { } saved)
         {
             if (saved.Key.Length == 0) return null; // 用户明确取消排序，区别于尚未设置。
-            if (visible.Any(column => column.Key == saved.Key)) return saved;
+            foreach (var column in visible)
+                if (column.Key == saved.Key) return saved;
         }
-        if (MemoryPage.DefaultSort(page) is { } fallback &&
-            visible.FirstOrDefault(column => column.Key.StartsWith(fallback.Prefix, StringComparison.Ordinal)) is { } column)
-            return (column.Key, fallback.Descending);
+        if (MemoryPage.DefaultSort(page) is { } fallback)
+            foreach (var column in visible)
+                if (column.Key.StartsWith(fallback.Prefix, StringComparison.Ordinal)) return (column.Key, fallback.Descending);
         return null;
     }
 
@@ -44,25 +45,41 @@ internal sealed partial class MainView
         tableFindQuery = query;
         tableFindOrdinal = -1;
         ResetTableSelection();
-        tableFindHits = TableSearch.Find(CurrentFindRows(), query, EffectiveTableSort());
         Invalidate();
     }
 
-    private TableSearchHit[] FindTableRows(TableRow[] rows) =>
-        TableSearch.Find(rows, CurrentFindQuery(), EffectiveTableSort());
+    // 行数组只在筛选、换单位或换数据时替换。只保留最近一次查询，不按输入历史累积。
+    private (TableRow[] Rows, string Query, (string Key, bool Descending)? Sort, TableSearchHit[] Hits)? lastSearch;
+    private TableRow[]? prunedRows;
+
+    private TableSearchHit[] FindTableRows(TableRow[] rows)
+    {
+        string query = CurrentFindQuery();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            lastSearch = null;
+            return [];
+        }
+        var sort = EffectiveTableSort();
+        if (lastSearch is { } cache && cache.Rows == rows && cache.Query == query && cache.Sort == sort)
+            return cache.Hits;
+        var hits = TableSearch.Find(rows, query, sort);
+        lastSearch = (rows, query, sort, hits);
+        return hits;
+    }
 
     private void NavigateTableFind(int direction)
     {
         if (busy || current == MemoryPage.Pages || currentTable is null) return;
-        var hits = FindTableRows(CurrentFindRows());
-        tableFindHits = hits;
+        var rows = CurrentFindRows();
+        var hits = FindTableRows(rows);
         if (hits.Length == 0) return;
         tableFindOrdinal = SearchCursor.Move(tableFindOrdinal, hits.Length, direction);
         var hit = hits[tableFindOrdinal];
         var origin = GridPage;
         string query = CurrentFindQuery();
         tableFindSelected = hit.SourceIndex;
-        tableFindSelectedId = CurrentFindRows()[hit.SourceIndex].Id;
+        tableFindSelectedId = rows[hit.SourceIndex].Id;
         currentTable.SelectedIndex = hit.SourceIndex;
         Invalidate();
         if (Root is { Clock: { } clock })
@@ -86,9 +103,9 @@ internal sealed partial class MainView
         Items =
         [
             new ArcMenuItem("copy-selected", "复制选中行", OnClick: CopySelectedRows,
-                IsEnabled: SelectedTableRows().Count > 0),
+                IsEnabled: SelectedTableIds.Count > 0),
             new ArcMenuItem("copy-row", "复制当前行", "Ctrl+C", OnClick: CopySelectedRow,
-                IsEnabled: SelectedTableRows().Count == 0 && SelectedTableRow() is not null),
+                IsEnabled: SelectedTableIds.Count == 0 && SelectedTableRow() is not null),
             new ArcMenuItem("copy-table", "复制当前表格", OnClick: CopyCurrentTable,
                 IsEnabled: CurrentFindRows().Length > 0),
             new ArcMenuItem("copy-path", "复制完整路径", OnClick: CopySelectedPath,
@@ -109,8 +126,9 @@ internal sealed partial class MainView
     private IReadOnlyList<TableRow> SelectedTableRows()
     {
         var rows = CurrentFindRows();
-        if (SelectedTableIds.Count == 0) return [];
-        return [.. rows.Where(row => SelectedTableIds.Contains(row.Id))];
+        var selected = SelectedTableIds;
+        if (selected.Count == 0) return [];
+        return [.. rows.Where(row => selected.Contains(row.Id))];
     }
 
     private void SelectTableRow(int index, IReadOnlyList<TableRow> rows)
@@ -126,8 +144,11 @@ internal sealed partial class MainView
         if (tableFindSelected is null) return null;
         if (tableFindSelectedId is { } id)
         {
-            int index = Enumerable.Range(0, rows.Count).FirstOrDefault(i => rows[i].Id == id, -1);
-            return index >= 0 ? index : null;
+            int index = tableFindSelected.Value;
+            if ((uint)index < (uint)rows.Count && rows[index].Id == id) return index;
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].Id == id) return i;
+            return null;
         }
         return tableFindSelected.Value < rows.Count ? tableFindSelected : null;
     }
@@ -157,7 +178,7 @@ internal sealed partial class MainView
 
     private void CopySelectedRow()
     {
-        if (SelectedTableRows().Count > 0) { CopySelectedRows(); return; }
+        if (SelectedTableIds.Count > 0) { CopySelectedRows(); return; }
         var row = SelectedTableRow();
         if (row is null) return;
         CopyText(FormatRows([row]));
@@ -210,19 +231,23 @@ internal sealed partial class MainView
         Invalidate();
     }
 
-    private void PruneSelectedTableIds(IReadOnlyList<TableRow> rows)
+    private void PruneSelectedTableIds(TableRow[] rows)
     {
-        if (SelectedTableIds.Count == 0) return;
-        var visible = rows.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        SelectedTableIds.RemoveWhere(id => !visible.Contains(id));
+        if (prunedRows == rows) return;
+        prunedRows = rows;
+        var selected = SelectedTableIds;
+        if (selected.Count == 0) return;
+        // 按已选数量分配，而非复制整个文件摘要的所有路径。
+        var missing = new HashSet<string>(selected, StringComparer.Ordinal);
+        foreach (var row in rows)
+            if (missing.Remove(row.Id) && missing.Count == 0) return;
+        selected.ExceptWith(missing);
     }
 
     private Node TableFindToolbar(bool includeInput)
     {
         var currentRows = CurrentFindRows();
-        PruneSelectedTableIds(currentRows);
         var hits = FindTableRows(currentRows);
-        tableFindHits = hits;
         string query = CurrentFindQuery();
         var children = new List<Node>();
         if (includeInput)

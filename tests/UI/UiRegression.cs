@@ -32,6 +32,15 @@ internal sealed partial class MainView
 
     private Element Slot(string name) => Slots(name).FirstOrDefault() ?? throw new InvalidOperationException(name);
 
+    // 只计当前线程的稳态调用，不包括首次构建、测试调度和渲染器。
+    private static long BytesPerCall(Action action)
+    {
+        for (int i = 0; i < 5; i++) action();
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) action();
+        return (GC.GetAllocatedBytesForCurrentThread() - start) / 100;
+    }
+
     private async Task RunUiChecksAsync()
     {
         var dispatcher = Root!.Host!.Dispatcher!;
@@ -39,6 +48,7 @@ internal sealed partial class MainView
         string directory = Path.GetDirectoryName(Path.GetFullPath(startupSnapshot))!;
         string report = Path.Combine(directory, "ui.json");
         var steps = new List<string>();
+        var allocations = new Dictionary<string, long>();
         string stage = "startup";
         string detail = "";
         nint hwnd = 0;
@@ -51,6 +61,9 @@ internal sealed partial class MainView
             json.WriteBoolean("passed", passed);
             json.WriteString("stage", stage);
             json.WriteString("detail", detail);
+            json.WriteStartObject("steadyBytesPerCall");
+            foreach (var (name, bytes) in allocations) json.WriteNumber(name, bytes);
+            json.WriteEndObject();
             json.WriteStartArray("steps");
             foreach (var step in steps) json.WriteStringValue(step);
             json.WriteEndArray();
@@ -188,12 +201,23 @@ internal sealed partial class MainView
                 foreach (char ch in "worker1") Send(0x102, ch, 1);
             }, () => filteredProcesses?.Length == 10 && Slots("table-row").Count() == 10);
             await Step("find", () => { Send(0x100, 0x72, 1); Send(0x101, 0x72, 1); }, () => tableFindSelectedId == "19");
+            await Step("find:next", () => NavigateTableFind(1), () => tableFindSelectedId == "18");
             void ToggleMulti() => Click(Walk(UiHost.Parent!.ElementChildren[0]).First(e => e.GetAttribute("data-slot") == "arc-button"));
             await Step("multi", ToggleMulti, () => multiSelectTables && Slots("table-select-all").Any());
             await Step("select-all", () => Click(Slot("table-select-all")), () => SelectedTableIds.Count == 10);
+            await Step("steady:table", () =>
+            {
+                allocations["find"] = BytesPerCall(() => FindTableRows(CurrentFindRows()));
+                allocations["prune"] = BytesPerCall(() => PruneSelectedTableIds(CurrentFindRows()));
+                allocations["layout"] = BytesPerCall(() => UpdateSize(Root!));
+                if (allocations.Values.Any(bytes => bytes > 128))
+                    throw new InvalidOperationException("Repeated table work exceeded the allocation budget.");
+            }, () => SelectedTableIds.Count == 10 && FindTableRows(CurrentFindRows()).Length == 10);
             await Resize(560, 520);
             await Resize(1120, 796);
             await Step("exit-multi", ToggleMulti, () => !multiSelectTables && !Slots("table-select-all").Any());
+            await Step("find:resort", () => Click(Slot("table-header").ElementChildren[2]),
+                () => EffectiveTableSort() is null && FindTableRows(CurrentFindRows())[0].SourceIndex == 0);
             await Step("clear", () => SetProcessQuery(""), () => filteredProcesses?.Length == 80);
             await Tab(MemoryPage.Pages);
             await Step("physical:next", () => Click(Slot("pagination-next")), () => batch == 1 && pageRows[0].Id == "0x0000000000100000");

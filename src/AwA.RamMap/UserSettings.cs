@@ -80,10 +80,14 @@ internal sealed class UserSettings
     {
         if (!hiddenColumns.TryGetValue(page, out var hidden) || hidden.Count == 0) return columns;
         if (visibleColumnCache.TryGetValue(page, out var cached)) return cached;
-        var visible = columns.Where(column => !hidden.Contains(column.Key)).ToArray();
+        var visible = FilterColumns(columns, hidden);
         if (visible.Length == 0) return columns;
         return visibleColumnCache[page] = visible;
     }
+
+    // 捕获隐藏列集合的闭包只在缓存未命中时创建，不进入每次布局测量。
+    private static TableColumn[] FilterColumns(TableColumn[] columns, HashSet<string> hidden) =>
+        Array.FindAll(columns, column => !hidden.Contains(column.Key));
 
     public bool IsColumnVisible(string page, string key) =>
         !hiddenColumns.TryGetValue(page, out var hidden) || !hidden.Contains(key);

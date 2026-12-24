@@ -17,6 +17,9 @@ internal sealed class TableViewport(UserSettings settings)
     private int availableWidth;
     private TableColumn[]? source;
     private TableColumn[]? sized;
+    private int[] measuredWidths = [];
+    private int minimumWidth;
+    private string? minimumStyle;
 
     public TableColumn[] ColumnsFor(TableColumn[] columns, string page)
     {
@@ -27,25 +30,32 @@ internal sealed class TableViewport(UserSettings settings)
     private TableColumn[] WithSavedWidths(TableColumn[] columns, string page)
     {
         // 旧设置还保存了自动撑开的末列宽度。以它为下限，仍允许末列填满更宽的窗口。
-        return [.. columns.Select((column, i) => settings.ColumnWidth(page, column.Key) is not int width
-            ? column : i == columns.Length - 1
-                ? column with { MinWidth = Math.Max(width, column.MinWidth ?? 0) }
-                : column with { Width = $"{width}px" })];
+        return [.. columns.Select((column, i) => WithSavedWidth(column, settings.ColumnWidth(page, column.Key), i == columns.Length - 1))];
     }
+
+    private static TableColumn WithSavedWidth(TableColumn column, int? saved, bool last) =>
+        saved is not int width ? column : last
+            ? column with { MinWidth = Math.Max(width, column.MinWidth ?? 0) }
+            : column with { Width = $"{width}px" };
 
     public void CaptureWidths(string page)
     {
         if (Container.Current is not { } container || FindHeader(container) is not { } header) return;
+        CaptureWidths(page, header, SelectionColumns(header));
+    }
+
+    private void CaptureWidths(string page, Element header, int offset)
+    {
         var columns = source;
-        if (columns is null || page != sourcePage || sized is null) return;
-        int offset = SelectionColumns(header);
-        if (header.ElementChildren.Count != columns.Length + offset) return;
+        if (columns is null || page != sourcePage || header.ElementChildren.Count != columns.Length + offset) return;
         for (int i = 0; i < columns.Length; i++)
         {
             var cell = header.ElementChildren[i + offset];
             if (cell.HasClass("flex-1") || cell.BoundingRect.Width <= 0) continue;
             int width = (int)Math.Round(cell.BoundingRect.Width);
-            if (sized[i].Width != $"{width}px") settings.SetColumnWidth(page, columns[i].Key, width);
+            if (measuredWidths[i] == width) continue;
+            measuredWidths[i] = width;
+            settings.SetColumnWidth(page, columns[i].Key, width);
         }
     }
 
@@ -58,13 +68,24 @@ internal sealed class TableViewport(UserSettings settings)
         source = columns;
         sourcePage = page;
         availableWidth = width;
-        sized = WithSavedWidths(columns, page);
-        int extra = Math.Max(0, width - (int)columns.Sum(c => settings.ColumnWidth(page, c.Key) ?? c.MinWidth ?? 0));
-        int flexible = sized.Count(c => c.Width is null);
+        if (measuredWidths.Length != columns.Length) measuredWidths = new int[columns.Length];
+        sized = new TableColumn[columns.Length];
+        int extra = width, flexible = 0;
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var column = columns[i];
+            int? saved = settings.ColumnWidth(page, column.Key);
+            extra -= saved ?? (int)(column.MinWidth ?? 0);
+            measuredWidths[i] = saved ?? 0;
+            sized[i] = WithSavedWidth(column, saved, i == columns.Length - 1);
+            if (sized[i].Width is null) flexible++;
+        }
+        extra = Math.Max(0, extra);
         for (int i = 0; i < columns.Length - 1; i++)
         {
-            if (settings.ColumnWidth(sourcePage, columns[i].Key) is not null) continue;
+            if (measuredWidths[i] != 0) continue;
             int initial = (int)(columns[i].MinWidth ?? 0) + extra / flexible;
+            measuredWidths[i] = initial;
             sized[i] = columns[i] with { Width = $"{initial}px" };
         }
         return true;
@@ -80,12 +101,15 @@ internal sealed class TableViewport(UserSettings settings)
             header.Parent is not { } strip) return false;
 
         int offset = SelectionColumns(header);
+        CaptureWidths(page, header, offset);
         if (header.ElementChildren.Count != columns.Length + offset) return false;
 
         var bounds = container.BoundingRect;
         if (bounds.Width <= Border || bounds.Height <= Border) return false;
 
-        var body = strip.ElementChildren.FirstOrDefault(e => e.GetAttribute("data-slot") == "arc-table-body");
+        Element? body = null;
+        for (int i = 0; i < strip.ElementChildren.Count; i++)
+            if (strip.ElementChildren[i].GetAttribute("data-slot") == "arc-table-body") { body = strip.ElementChildren[i]; break; }
         if (body is null) return false;
         int width = (int)bounds.Width - Border;
         double required = offset == 1 ? header.ElementChildren[0].BoundingRect.Width : 0;
@@ -98,9 +122,15 @@ internal sealed class TableViewport(UserSettings settings)
         }
         // 只让行超宽，让表体自身的纵向滚动条停在可见区域右侧。
         SetMinimum(strip, "0px");
-        string? minimum = required > width ? $"{Math.Ceiling(required)}px" : null;
-        foreach (var row in body.ElementChildren) SetMinimum(row, minimum);
-        BindScroll(header, body);
+        int minimum = required > width ? (int)Math.Ceiling(required) : 0;
+        if (minimum != minimumWidth)
+        {
+            minimumWidth = minimum;
+            minimumStyle = minimum == 0 ? null : $"{minimum}px";
+        }
+        // 宽度不变时也要检查滚动后新增的虚拟行，但不重复构造样式字符串。
+        for (int i = 0; i < body.ElementChildren.Count; i++) SetMinimum(body.ElementChildren[i], minimumStyle);
+        if (boundHeader != header || boundBody != body) BindScroll(header, body);
         int height = Math.Max(1, (int)(bounds.Height - header.BoundingRect.Height) - Border);
         if (height == BodyHeight) return changed;
         BodyHeight = height;
@@ -109,7 +139,6 @@ internal sealed class TableViewport(UserSettings settings)
 
     private void BindScroll(Element header, Element body)
     {
-        if (boundHeader == header && boundBody == body) return;
         Detach();
         boundHeader = header;
         boundBody = body;
@@ -137,8 +166,8 @@ internal sealed class TableViewport(UserSettings settings)
     private static Element? FindHeader(Element parent)
     {
         if (parent.GetAttribute("data-slot") == "arc-table-header") return parent;
-        foreach (var child in parent.ElementChildren)
-            if (FindHeader(child) is { } header) return header;
+        for (int i = 0; i < parent.ElementChildren.Count; i++)
+            if (FindHeader(parent.ElementChildren[i]) is { } header) return header;
         return null;
     }
 }
