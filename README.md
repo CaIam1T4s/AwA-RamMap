@@ -112,7 +112,7 @@ src/AwA.RamMap/bin/Release/net10.0-windows/win-x64/publish/
 
 ### 手动创建 Draft Release
 
-`.github/workflows/release-windows-x64.yml` 通过 `workflow_dispatch` 手动触发。输入 Release tag（例如 `v0.1.0`）和可选标题后，工作流会：
+`.github/workflows/release-windows-x64.yml` 通过 `workflow_dispatch` 手动触发，默认版本为 `v0.0.1`。该版本说明见 [`docs/releases/v0.0.1.md`](docs/releases/v0.0.1.md)。输入 Release tag（例如 `v0.1.0`）和可选标题后，工作流会：
 
 1. 使用 `global.json` 固定的 SDK；
 2. 执行离线回归；
