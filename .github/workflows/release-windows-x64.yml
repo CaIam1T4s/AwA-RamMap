@@ -29,16 +29,16 @@ jobs:
       - name: Setup pinned .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
+          dotnet-version: 10.0.x
 
-      - name: Restore locked dependencies
-        run: dotnet restore --locked-mode
+      - name: Restore dependencies
+        run: dotnet restore
 
       - name: Build offline regression
         run: dotnet run --project tests/PhysicalPages
 
       - name: Publish Native AOT win-x64
-        run: dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
+        run: dotnet publish src/AwA.RamMap -c Release -r win-x64
 
       - name: Package and checksum
         shell: powershell

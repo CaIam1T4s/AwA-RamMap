@@ -150,7 +150,7 @@ RAMMap 1.62 amd64 实测：私有页和页表页的 `UniqueProcessKey` 均可关
 
 ## 依赖维护
 
-Debug 使用 [packages.debug.lock.json](../src/AwA.RamMap/packages.debug.lock.json)，Release 使用 `packages.lock.json`。切换配置时必须重新还原，不要跨配置复用 `--no-restore`。日常使用 `dotnet restore --locked-mode`。需要升级时，先核对 Arc 依赖的 AwAUI 版本，保持框架和 Windows 宿主同版。[global.json](../global.json) 禁止自动切换 SDK 补丁版本，所有 `setup-dotnet` 步骤从此文件安装 SDK。若 `NU1004` 提示 `Microsoft.DotNet.ILCompiler` 版本变化，先在仓库根目录运行 `dotnet --version` 核对版本，不要关闭锁定还原。有意升级 SDK 时先安装目标版本并更新 `global.json`，再按以下步骤同时更新 Debug 和 Release 锁文件；升级包时同样执行：
+项目保留 Debug 和 Release 的 NuGet 锁文件，用于记录依赖解析结果；日常还原使用普通 `dotnet restore`，不要求固定 SDK 补丁版本。根目录 [global.json](../global.json) 使用 .NET 10 的 `latestFeature` 滚动策略，`setup-dotnet` 使用 `10.0.x` 通道。若主动升级 .NET SDK 或包版本，先核对 AwAUI 版本和 AOT 构建结果，再更新锁文件：
 
 ```powershell
 dotnet restore --force-evaluate

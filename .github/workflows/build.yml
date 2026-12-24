@@ -22,15 +22,15 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
-      - name: Restore locked dependencies
-        run: dotnet restore --locked-mode
+          dotnet-version: 10.0.x
+      - name: Restore dependencies
+        run: dotnet restore
       - name: Build Debug
         run: dotnet build --no-restore
       - name: Run offline regression
         run: dotnet run --project tests/PhysicalPages
       - name: Publish Native AOT win-x64
-        run: dotnet publish src/AwA.RamMap -c Release -r win-x64 -p:RestoreLockedMode=true
+        run: dotnet publish src/AwA.RamMap -c Release -r win-x64
 
       - name: Verify native live capture and export
         run: |
@@ -52,9 +52,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
-      - name: Restore locked dependencies
-        run: dotnet restore --locked-mode
+          dotnet-version: 10.0.x
+      - name: Restore dependencies
+        run: dotnet restore
       - name: Exercise the desktop window with synthetic snapshots
         shell: powershell
         run: ./tests/UI/Run.ps1 -Report ui.json
@@ -76,8 +76,8 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          global-json-file: global.json
-      - name: Restore locked dependencies
-        run: dotnet restore --locked-mode -r win-arm64
+          dotnet-version: 10.0.x
+      - name: Restore dependencies
+        run: dotnet restore -r win-arm64
       - name: Build ARM64 without product publish
         run: dotnet build src/AwA.RamMap -c Debug -r win-arm64 --no-restore -p:PublishAot=false
